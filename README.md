@@ -8,8 +8,16 @@ How a tool and a plugin use it is in [the README of the package](BitWizards.Plug
 | `BitWizards.Plugins/` | the package: the module contract, the loader, the starting of a tool with plugins, `plugins list`, and `install` from NuGet feeds |
 | `test/` | the tests, with two sample plugins that are built and put in a plugin folder; the tests of the installation come from `giki` |
 
-The package has four dependencies: `System.CommandLine`, `Microsoft.Extensions.DependencyInjection` and `Microsoft.Extensions.Configuration.Json` for the tool,
-and `NuGet.Protocol` (which brings the other NuGet libraries) for installing. `System.Security.Cryptography.Pkcs` is raised above what NuGet asks for, because that has known vulnerabilities.
+The package has five dependencies: `System.CommandLine`, `Microsoft.Extensions.DependencyInjection`, `Microsoft.Extensions.Configuration.Json` and
+`Microsoft.Extensions.Configuration.EnvironmentVariables` for the tool, and `NuGet.Protocol` (which brings the other NuGet libraries) for installing. `System.Security.Cryptography.Pkcs` is raised above what NuGet asks for, because that has known vulnerabilities.
+
+## Configuration of a tool
+
+A tool's configuration is read from, the later winning:
+1. the user's file, `<tool>.json` in the configuration folder of the tool (`~/.config/<tool>/` on Linux and macOS, `%APPDATA%\<tool>\` on Windows; `PluginHostOptions.DefaultUserConfigFile`), when it is there, also with `--config`;
+2. the files of `--config`, or else `<tool>.json` in the current directory when it is there (`DefaultConfigFile`);
+3. the environment variables that start with `<TOOL>_` (the name of the tool in capitals, `-` and `.` as `_`; `EnvironmentPrefix`, `""` for none): `GIKI_Services__PlantUml` is `Services:PlantUml`;
+4. `--set key=value`.
 
 ## Build
 

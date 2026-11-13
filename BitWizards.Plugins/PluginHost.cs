@@ -53,12 +53,16 @@ public sealed class PluginHost : IDisposable
         var catalog = new PluginCatalog { Directory = directory };
         var modules = PluginLoader.LoadModules(directory, options, catalog).ToList();
 
+        // the user's file, the files of the folder (or --config), the environment, --set: the later wins
         var builder = new ConfigurationBuilder();
+        builder.AddJsonFile(Path.GetFullPath(options.UserConfigFileOrDefault), optional: true);
         var files = parse.GetValue(pluginOptions.Config) ?? [];
         foreach (var file in files)
             builder.AddJsonFile(Path.GetFullPath(file), optional: false);
         if (files.Length == 0)
             builder.AddJsonFile(Path.GetFullPath(options.ConfigFileOrDefault), optional: true);
+        if (options.EnvironmentPrefixOrDefault is { Length: > 0 } prefix)
+            builder.AddEnvironmentVariables(prefix);
         builder.AddInMemoryCollection((parse.GetValue(pluginOptions.Set) ?? []).Select(Pair));
         modules = modules.Where(m => Guard(m, "configure", catalog, () => m.Configure(builder))).ToList();
         var configuration = builder.Build();

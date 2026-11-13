@@ -27,6 +27,7 @@ public class PluginHostTests
     private static PluginHostOptions Options() => new("tool")
     {
         DefaultConfigFile = Path.Combine(Path.GetTempPath(), "bitwizards-plugin-tests", "none.json"),
+        DefaultUserConfigFile = Path.Combine(Path.GetTempPath(), "bitwizards-plugin-tests", "none-of-the-user.json"),
         ToolAssembly = typeof(PluginHostTests).Assembly
     };
 
@@ -402,5 +403,56 @@ public class PluginHostTests
         var configuration = host.Configuration;
         (configuration["File"], configuration["Both"]).Should().Be(("one", "two"), "the files, the later one wins");
         new[] { "A", "B", "C", "D" }.Select(key => configuration[key]).Should().Equal("1", "2", "3", "4");
+    }
+
+    [TestMethod]
+    public void TheUserFileTheFolderFileTheEnvironmentAndSetWinInThatOrder()
+    {
+        var folder = Folder();
+        var (user, own) = (Path.Combine(folder, "user.json"), Path.Combine(folder, "own.json"));
+        File.WriteAllText(user, """{ "Services": { "A": "user", "B": "user", "C": "user", "D": "user" } }""");
+        File.WriteAllText(own, """{ "Services": { "B": "own", "C": "own", "D": "own" } }""");
+        Environment.SetEnvironmentVariable("ENVTOOL_Services__C", "environment");
+        Environment.SetEnvironmentVariable("ENVTOOL_Services__D", "environment");
+        try
+        {
+            using var host = PluginHost.Build(["--plugins", folder, "run", "--set", "Services:D=set"],
+                new PluginHostOptions("envtool") { DefaultConfigFile = own, DefaultUserConfigFile = user, ToolAssembly = typeof(PluginHostTests).Assembly });
+
+            new[] { "A", "B", "C", "D" }.Select(key => host.Configuration[$"Services:{key}"]).Should().Equal("user", "own", "environment", "set");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("ENVTOOL_Services__C", null);
+            Environment.SetEnvironmentVariable("ENVTOOL_Services__D", null);
+        }
+    }
+
+    [TestMethod]
+    public void TheUserFileIsReadWithConfigTooAndAnEmptyPrefixReadsNoEnvironment()
+    {
+        var folder = Folder();
+        var (user, given) = (Path.Combine(folder, "user.json"), Path.Combine(folder, "given.json"));
+        File.WriteAllText(user, """{ "FromUser": "yes", "Both": "user" }""");
+        File.WriteAllText(given, """{ "Both": "given" }""");
+        Environment.SetEnvironmentVariable("QUIETTOOL_Both", "environment");
+        try
+        {
+            using var host = PluginHost.Build(["--plugins", folder, "run", "--config", given],
+                new PluginHostOptions("quiettool") { DefaultUserConfigFile = user, EnvironmentPrefix = "", ToolAssembly = typeof(PluginHostTests).Assembly });
+
+            (host.Configuration["FromUser"], host.Configuration["Both"]).Should().Be(("yes", "given"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("QUIETTOOL_Both", null);
+        }
+    }
+
+    [TestMethod]
+    public void ThePrefixIsTheToolInCapitalsAndTheUserFileIsInTheConfigurationFolder()
+    {
+        new PluginHostOptions("my-tool").EnvironmentPrefixOrDefault.Should().Be("MY_TOOL_");
+        PluginConfigFiles.PerUser("giki").Should().EndWith(Path.Combine("giki", "giki.json"));
     }
 }

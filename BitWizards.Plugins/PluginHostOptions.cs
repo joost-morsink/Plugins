@@ -23,6 +23,19 @@ public sealed class PluginHostOptions
     /// <summary>The configuration file that is used when <c>--config</c> is not given, if it is there: <c>&lt;tool&gt;.json</c> in the current directory.</summary>
     public string DefaultConfigFile { get; init; } = "";
 
+    /// <summary>
+    /// The configuration file of the user, read first when it is there, so that everything else wins over it: <c>&lt;tool&gt;.json</c> in the configuration folder of the tool for the user
+    /// (<see cref="PluginConfigFiles.PerUser"/>: <c>~/.config/&lt;tool&gt;</c>, <c>%APPDATA%\&lt;tool&gt;</c>) by default. For what is the same for every folder the tool runs in on the machine,
+    /// such as the address of a service. It is read with <c>--config</c> too.
+    /// </summary>
+    public string DefaultUserConfigFile { get; init; } = "";
+
+    /// <summary>
+    /// The prefix of the environment variables that are configuration (after the files, before <c>--set</c>): <c>&lt;TOOL&gt;_</c> by default, so <c>GIKI_Services__PlantUml</c> is <c>Services:PlantUml</c>
+    /// of the tool <c>giki</c>. <c>""</c> reads none.
+    /// </summary>
+    public string? EnvironmentPrefix { get; init; }
+
     /// <summary>Whether the <c>plugins list</c> command is added to the tool.</summary>
     public bool PluginsCommand { get; init; } = true;
 
@@ -52,6 +65,18 @@ public sealed class PluginHostOptions
     internal string PluginDirectoryOrDefault => DefaultPluginDirectory is { Length: > 0 } directory ? directory : PluginDirectories.NextToTool(ToolName);
 
     internal string ConfigFileOrDefault => DefaultConfigFile is { Length: > 0 } file ? file : $"{ToolName}.json";
+
+    internal string UserConfigFileOrDefault => DefaultUserConfigFile is { Length: > 0 } file ? file : PluginConfigFiles.PerUser(ToolName);
+
+    internal string EnvironmentPrefixOrDefault => EnvironmentPrefix ?? ToolName.ToUpperInvariant().Replace('-', '_').Replace('.', '_') + "_";
+}
+
+/// <summary>Where the configuration of a tool can be.</summary>
+public static class PluginConfigFiles
+{
+    /// <summary><c>&lt;tool&gt;.json</c> in the configuration folder of the tool for the user (<c>~/.config/&lt;tool&gt;</c> on Linux and macOS, <c>%APPDATA%\&lt;tool&gt;</c> on Windows).</summary>
+    public static string PerUser(string toolName)
+        => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), toolName, $"{toolName}.json");
 }
 
 /// <summary>Where the plugins of a tool can be.</summary>
