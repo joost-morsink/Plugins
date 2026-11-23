@@ -42,6 +42,15 @@ public sealed class PluginHostOptions
     /// <summary>The version of the product that the licence is checked for (semver); the informational version of <see cref="ToolAssembly"/> by default.</summary>
     public string? Version { get; init; }
 
+    /// <summary>
+    /// The limits class of the tool: a class with a public parameterless constructor whose property initialisers are the free tier. The host reads it from the licence
+    /// at startup (the defaults, with what the licence names) and registers it as a service, so a tool or a plugin asks for it. Without one, only the status is known.
+    /// </summary>
+    public Type? LimitsType { get; init; }
+
+    /// <summary>The options (names, converters) to read <see cref="LimitsType"/> with; <see cref="BitWizards.Licensing.LicenceJson.Options"/> by default.</summary>
+    public System.Text.Json.JsonSerializerOptions? LimitsJsonOptions { get; init; }
+
     /// <summary>Changes where and how the licence is looked for, for a tool that wants other keys or another clock (tests).</summary>
     public Func<BitWizards.Licensing.LicenceSearch, BitWizards.Licensing.LicenceSearch>? ConfigureLicenceSearch { get; init; }
 

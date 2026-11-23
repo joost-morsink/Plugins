@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- the issuing side of the licence: makes key pairs and signs tokens. It holds no key and is not a package: the private key is the company's, and is never in a repository. -->
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <AssemblyName>bw-licence</AssemblyName>
+        <RootNamespace>BitWizards.Licensing.Tool</RootNamespace>
+        <IsPackable>false</IsPackable>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="System.CommandLine" Version="2.0.11" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\BitWizards.Licensing\BitWizards.Licensing.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <InternalsVisibleTo Include="BitWizards.Licensing.Test" />
+    </ItemGroup>
+
+</Project>

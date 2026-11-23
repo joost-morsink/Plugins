@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace BitWizards.Licensing;
 
@@ -15,7 +16,7 @@ public static class LicenceValidator
     {
         LicenceStatus Free(LicenceKind kind, string? problem = null, string? company = null, string? range = null)
             => new(kind, product, version) { Problem = problem, Company = company, Range = range, Origin = origin };
-        Licence FreeTier(LicenceStatus status) => new(status, Entitlements.Free);
+        Licence FreeTier(LicenceStatus status) => Licence.FreeBecause(status);
 
         if (!SemVer.TryParse(version, out var semver))
             return FreeTier(Free(LicenceKind.Invalid, $"the version of {product}, '{version}', is not a semantic version, so it runs as the free tier"));
@@ -47,7 +48,7 @@ public static class LicenceValidator
                 return FreeTier(Free(LicenceKind.Invalid, $"the range '{rangeText}' for {product} in the licence is not a version range, so it runs as the free tier", company));
             if (!range.Contains(semver))
                 return FreeTier(Free(LicenceKind.OutsideRange,
-                    $"{product} {version} is outside the range {range} that the licence of {company} covers, so it runs as the free tier. Get a licence for this version. {Entitlements.HowToGet}",
+                    $"{product} {version} is outside the range {range} that the licence of {company} covers, so it runs as the free tier. Get a licence for this version: see {LimitCheck.LicenceUrl}.",
                     company, rangeText));
 
             if (semver.IsPreRelease && Date(claims, "prerelease_until") is { } until && now > until)
@@ -61,17 +62,16 @@ public static class LicenceValidator
                      && Text(warn, product) is { } from && SemVer.TryParse(from, out var warnFrom) && semver >= warnFrom)
                 warning = $"{product} {version} is near the end of the range {range} of the licence of {company}: the next major version needs a new licence.";
 
-            var notes = new List<string>();
-            var source = $"the licence of {company}";
-            // what the licence names replaces the free-tier value; what it does not name stays what it is (decision of 2026-11-23)
-            var entitlements = Entitlements.Free.With(Object(claims, "limits"), source, notes);
+            // the limits of the token for this product: the shared ones, with those for the product on top (what is not named stays what the product's class has)
+            var merged = Object(claims, "limits") is { } shared ? JsonNode.Parse(shared.GetRawText())!.AsObject() : [];
             if (Object(claims, "product_limits") is { } perProduct && Object(perProduct, product) is { } own)
-                entitlements = entitlements.With(own, source, notes);
+                foreach (var property in own.EnumerateObject())
+                    merged[property.Name] = JsonNode.Parse(property.Value.GetRawText());
 
             return new Licence(new LicenceStatus(LicenceKind.Licensed, product, version)
             {
-                Company = company, Range = rangeText, Origin = origin, Warning = warning, Notes = notes
-            }, entitlements);
+                Company = company, Range = rangeText, Origin = origin, Warning = warning
+            }, $"the licence of {company}", merged);
         }
     }
 

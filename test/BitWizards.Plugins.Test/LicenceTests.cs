@@ -3,6 +3,7 @@ using System.CommandLine.Invocation;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using AwesomeAssertions;
 using BitWizards.Licensing;
 using Microsoft.Extensions.DependencyInjection;
@@ -24,8 +25,17 @@ public class LicenceTests
         return input + "." + Encode(Key.SignData(Encoding.ASCII.GetBytes(input), HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation));
     }
 
+    /// <summary>What a tool has as limits: the free tier is what the initialisers say.</summary>
+    public sealed class ToolLimits
+    {
+        [JsonPropertyName("MAXIMUM_NUMBER_OF_PAGES")]
+        public long? MaximumNumberOfPages { get; init; } = 50;
+        public bool Export { get; init; }
+    }
+
     private static PluginHostOptions Options(string version = "0.11.0") => new("tool")
     {
+        LimitsType = typeof(ToolLimits),
         DefaultConfigFile = Path.Combine(Folder, "none.json"),
         DefaultUserConfigFile = Path.Combine(Folder, "none-of-the-user.json"),
         EnvironmentPrefix = "",
@@ -59,14 +69,16 @@ public class LicenceTests
     }
 
     [TestMethod]
-    public async Task Without_a_licence_the_host_has_the_free_tier()
+    public async Task Without_a_licence_the_host_has_the_free_tier_and_the_defaults_of_the_class()
     {
         var (code, output, host) = await Run(Options(), "licence");
         using var _ = host;
         code.Should().Be(0);
         host.Licence.Status.Kind.Should().Be(LicenceKind.NoLicence);
-        host.Licence.Entitlements.Should().BeSameAs(Entitlements.Free);
-        output.Should().Contain("no licence: the free tier").And.Contain("MAXIMUM_NUMBER_OF_PAGES = 50");
+        host.Licence.Limits.Should().BeEmpty();
+        host.Services.GetRequiredService<ToolLimits>().MaximumNumberOfPages.Should().Be(50);
+        host.LicenceLines.Should().BeEmpty();
+        output.Should().Contain("no licence: the free tier").And.Contain("MAXIMUM_NUMBER_OF_PAGES = 50").And.Contain("Export = false");
     }
 
     [TestMethod]
@@ -76,9 +88,33 @@ public class LicenceTests
         var (_, output, host) = await Run(Options(), "licence", "--licence", path);
         using var _ = host;
         host.Licence.Status.IsLicensed.Should().BeTrue();
-        host.Services.GetRequiredService<Entitlements>().Pages.Maximum.Should().Be(777);
+        host.Services.GetRequiredService<ToolLimits>().MaximumNumberOfPages.Should().Be(777);
+        host.Services.GetRequiredService<ToolLimits>().Export.Should().BeFalse("what the licence does not name stays what the class has");
         host.Services.GetRequiredService<LicenceStatus>().Company.Should().Be("Acme");
         output.Should().Contain("licensed to Acme (versions [0.1.0, 1))").And.Contain("MAXIMUM_NUMBER_OF_PAGES = 777").And.Contain("the licence of Acme");
+    }
+
+    [TestMethod]
+    public async Task Limits_that_do_not_fit_are_lines_for_the_error_output_and_the_rest_applies()
+    {
+        var path = Write(Token(limits: new { MAXIMUM_NUMBER_OF_HOLOGRAMS = 3, Export = true }));
+        var (_, _, host) = await Run(Options(), "licence", "--licence", path);
+        using var _ = host;
+        host.Services.GetRequiredService<ToolLimits>().Export.Should().BeTrue();
+        host.LicenceLines.Should().ContainSingle().Which.Should().Contain("HOLOGRAMS");
+    }
+
+    [TestMethod]
+    public async Task A_tool_without_a_limits_class_shows_the_limits_of_the_token()
+    {
+        var options = new PluginHostOptions("tool")
+        {
+            Version = "0.11.0", DefaultConfigFile = Path.Combine(Folder, "none.json"), DefaultUserConfigFile = Path.Combine(Folder, "none2.json"),
+            ConfigureLicenceSearch = Options().ConfigureLicenceSearch
+        };
+        var (_, output, host) = await Run(options, "licence", "--licence", Write(Token(limits: new { Anything = 1 })));
+        using var _ = host;
+        output.Should().Contain("Anything = 1");
     }
 
     [TestMethod]
@@ -93,21 +129,21 @@ public class LicenceTests
     [TestMethod]
     public async Task A_version_outside_the_range_is_the_free_tier_with_a_line_for_the_error_output()
     {
-        var (_, _, host) = await Run(Options("1.2.0"), "licence", "--licence", Write(Token()));
+        var (_, _, host) = await Run(Options("1.2.0"), "licence", "--licence", Write(Token(limits: new { Export = true })));
         using var _ = host;
         host.Licence.Status.Kind.Should().Be(LicenceKind.OutsideRange);
-        host.Licence.Status.StartupLines.Should().ContainSingle().Which.Should().Contain("1.2.0").And.Contain("[0.1.0, 1)");
-        host.Licence.Entitlements.Should().BeSameAs(Entitlements.Free);
+        host.LicenceLines.Should().ContainSingle().Which.Should().Contain("1.2.0").And.Contain("[0.1.0, 1)");
+        host.Services.GetRequiredService<ToolLimits>().Export.Should().BeFalse("outside the range it is the free tier, whatever the token says");
     }
 
     [TestMethod]
     public async Task The_licence_command_in_json()
     {
-        var (_, output, host) = await Run(Options(), "licence", "--format", "json", "--licence", Write(Token(limits: new { EXPORT_ENABLED = true })));
+        var (_, output, host) = await Run(Options(), "licence", "--format", "json", "--licence", Write(Token(limits: new { Export = true })));
         using var _ = host;
         using var json = JsonDocument.Parse(output);
         json.RootElement.GetProperty("licensed").GetBoolean().Should().BeTrue();
-        json.RootElement.GetProperty("limits").GetProperty("EXPORT_ENABLED").GetBoolean().Should().BeTrue();
+        json.RootElement.GetProperty("limits").GetProperty("Export").GetBoolean().Should().BeTrue();
         json.RootElement.GetProperty("limits").GetProperty("MAXIMUM_NUMBER_OF_PAGES").GetInt64().Should().Be(50);
     }
 

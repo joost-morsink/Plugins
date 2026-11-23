@@ -16,6 +16,8 @@ public class ValidatorTests
             ["prerelease_until"] = until, ["product_limits"] = productLimits
         }.Where(p => p.Value is not null).ToDictionary();
 
+    private static TestLimits Limits(Licence licence) => licence.ReadLimits<TestLimits>().Value;
+
     private Licence Check(string token, string version = "0.11.0", string product = "ks", LicenceKeys? keys = null)
         => LicenceValidator.Validate(token, product, version, Now, keys ?? _issuer.Keys);
 
@@ -27,39 +29,61 @@ public class ValidatorTests
         licence.Status.Company.Should().Be("Acme");
         licence.Status.Range.Should().Be("[0.1.0, 1)");
         licence.Status.StartupLines.Should().BeEmpty();
-        licence.Entitlements.Source.Should().Be("the licence of Acme");
+        licence.Source.Should().Be("the licence of Acme");
     }
 
     [TestMethod]
-    public void The_limits_of_the_token_replace_the_free_tier_and_the_rest_stays_free()
+    public void The_limits_of_the_token_replace_the_defaults_of_the_class_and_the_rest_stays()
     {
         var licence = Check(_issuer.Token(Claims(limits: new Dictionary<string, object?>
         {
-            ["MAXIMUM_NUMBER_OF_PAGES"] = 5000, ["MAXIMUM_NUMBER_OF_IMPORTS"] = null, ["EXPORT_ENABLED"] = true,
-            ["ENABLED_REPORT_FORMATS"] = new[] { "json", "junit", "ttl" }
+            ["MAXIMUM_NUMBER_OF_PAGES"] = 5000, ["maximumNumberOfImports"] = null, ["export"] = true, ["ReportFormats"] = new[] { "json", "junit", "ttl" },
+            ["Revision"] = "Tag"
         })));
-        var e = licence.Entitlements;
-        e.Pages.Maximum.Should().Be(5000);
-        e.Export.Enabled.Should().BeTrue();
-        e.ReportFormats.Allowed.Should().Equal("json", "junit", "ttl");
-        e.Triples.Maximum.Should().Be(1000, "a limit that the token does not name stays at the free tier");
-        e.Assemblies.Maximum.Should().Be(10);
+        var limits = licence.ReadLimits<TestLimits>();
+        limits.Notes.Should().BeEmpty();
+        limits.Value.MaximumNumberOfPages.Should().Be(5000);
+        limits.Value.MaximumNumberOfImports.Should().BeNull("null is unlimited");
+        limits.Value.Export.Should().BeTrue();
+        limits.Value.ReportFormats.Should().Equal("json", "junit", "ttl");
+        limits.Value.Revision.Should().Be(Revisions.Tag);
+        limits.Value.MaximumNumberOfTriples.Should().Be(1000, "a limit that the token does not name stays what the class has");
     }
 
     [TestMethod]
-    public void Null_is_unlimited()
+    public void Another_product_has_another_class_over_the_same_token()
     {
-        var e = Check(_issuer.Token(Claims(limits: new Dictionary<string, object?> { ["MAXIMUM_NUMBER_OF_PAGES"] = null }))).Entitlements;
-        e.Pages.Maximum.Should().BeNull();
-        e.Pages.Check(long.MaxValue).Should().BeNull();
+        var licence = Check(_issuer.Token(Claims(limits: new { maximumPages = 3, Pages = 7 })));
+        // the limits are the token's own words: each product reads what it has a property for, and the rest is a note
+        licence.Limits.Select(l => l.Key).Should().BeEquivalentTo("maximumPages", "Pages");
+        var other = licence.ReadLimits<OtherLimits>();
+        other.Value.Pages.Should().Be(7);
+        other.Notes.Should().ContainSingle().Which.Should().Contain("maximumPages");
+    }
+
+    private sealed class OtherLimits
+    {
+        public int Pages { get; init; } = 1;
     }
 
     [TestMethod]
-    public void A_limit_for_one_product_only()
+    public void The_free_tier_is_the_defaults_of_the_class()
     {
-        var claims = Claims(limits: new { MAXIMUM_NUMBER_OF_PAGES = 100 }, productLimits: new { giki = new { MAXIMUM_NUMBER_OF_PAGES = 9000 } });
-        Check(_issuer.Token(claims), product: "ks").Entitlements.Pages.Maximum.Should().Be(100);
-        Check(_issuer.Token(claims), product: "giki").Entitlements.Pages.Maximum.Should().Be(9000);
+        var licence = Check(_issuer.Token(Claims()), product: "asma");
+        licence.Limits.Should().BeEmpty();
+        licence.ReadLimits<TestLimits>().Value.MaximumNumberOfPages.Should().Be(50);
+        Licence.Free.ReadLimits<TestLimits>().Value.Export.Should().BeFalse();
+        Licence.Free.Source.Should().Be("the free tier");
+    }
+
+    [TestMethod]
+    public void A_limit_for_one_product_only_is_on_top_of_the_shared_ones()
+    {
+        var claims = Claims(limits: new { MAXIMUM_NUMBER_OF_PAGES = 100, export = true }, productLimits: new { giki = new { MAXIMUM_NUMBER_OF_PAGES = 9000 } });
+        Limits(Check(_issuer.Token(claims), product: "ks")).MaximumNumberOfPages.Should().Be(100);
+        var giki = Limits(Check(_issuer.Token(claims), product: "giki"));
+        giki.MaximumNumberOfPages.Should().Be(9000);
+        giki.Export.Should().BeTrue();
     }
 
     [TestMethod]
@@ -67,13 +91,15 @@ public class ValidatorTests
     {
         var licence = Check(_issuer.Token(Claims(limits: new Dictionary<string, object?>
         {
-            ["MAXIMUM_NUMBER_OF_HOLOGRAMS"] = 3, ["MAXIMUM_NUMBER_OF_PAGES"] = "many", ["MAXIMUM_NUMBER_OF_TRIPLES"] = 7
+            ["MAXIMUM_NUMBER_OF_HOLOGRAMS"] = 3, ["MAXIMUM_NUMBER_OF_PAGES"] = "many", ["MaximumNumberOfTriples"] = 7, ["Revision"] = "Hologram", ["NotALimit"] = "x"
         })));
         licence.Status.IsLicensed.Should().BeTrue();
-        licence.Status.Notes.Should().HaveCount(2);
-        licence.Entitlements.Triples.Maximum.Should().Be(7);
-        licence.Entitlements.Pages.Maximum.Should().Be(50);
-        licence.Status.StartupLines.Should().HaveCount(2);
+        var limits = licence.ReadLimits<TestLimits>();
+        limits.Notes.Should().HaveCount(4);
+        limits.Notes.Should().Contain(n => n.Contains("HOLOGRAMS")).And.Contain(n => n.Contains("MAXIMUM_NUMBER_OF_PAGES")).And.Contain(n => n.Contains("Revision")).And.Contain(n => n.Contains("NotALimit"));
+        limits.Value.MaximumNumberOfTriples.Should().Be(7, "the limits that fit still apply");
+        limits.Value.MaximumNumberOfPages.Should().Be(50);
+        limits.Value.Revision.Should().Be(Revisions.Branch);
     }
 
     [TestMethod]
@@ -81,7 +107,8 @@ public class ValidatorTests
     {
         var licence = Check(_issuer.Token(Claims()), product: "asma");
         licence.Status.Kind.Should().Be(LicenceKind.ProductNotLicensed);
-        licence.Entitlements.Should().BeSameAs(Entitlements.Free);
+        licence.Source.Should().Be("the free tier");
+            licence.Limits.Should().BeEmpty();
     }
 
     // decision 009: pre-releases count as licensed; the release and later versions do not
@@ -98,7 +125,8 @@ public class ValidatorTests
         licence.Status.Kind.Should().Be(kind);
         if (kind != LicenceKind.Licensed)
         {
-            licence.Entitlements.Should().BeSameAs(Entitlements.Free);
+            licence.Source.Should().Be("the free tier");
+            licence.Limits.Should().BeEmpty();
             licence.Status.Problem.Should().Contain(version).And.Contain("[0.1.0, 1)").And.Contain("Acme");
         }
     }
@@ -146,7 +174,8 @@ public class ValidatorTests
         var licence = Check(token);
         licence.Status.Kind.Should().Be(LicenceKind.Invalid);
         licence.Status.Problem.Should().Contain("signature");
-        licence.Entitlements.Should().BeSameAs(Entitlements.Free);
+        licence.Source.Should().Be("the free tier");
+            licence.Limits.Should().BeEmpty();
     }
 
     [TestMethod]

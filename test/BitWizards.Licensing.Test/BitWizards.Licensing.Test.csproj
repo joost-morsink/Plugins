@@ -11,6 +11,7 @@
 
     <ItemGroup>
         <ProjectReference Include="..\..\BitWizards.Licensing\BitWizards.Licensing.csproj" />
+        <ProjectReference Include="..\..\BitWizards.Licensing.Tool\BitWizards.Licensing.Tool.csproj" />
     </ItemGroup>
 
 </Project>

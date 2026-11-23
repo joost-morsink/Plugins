@@ -1,3 +1,6 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
 namespace BitWizards.Licensing;
 
 /// <summary>Why the limits are what they are.</summary>
@@ -30,9 +33,6 @@ public sealed record LicenceStatus(LicenceKind Kind, string Product, string Vers
     public string? Problem { get; init; }
     /// <summary>A line for a licence that works but ends soon (decision 009); never changes the exit code.</summary>
     public string? Warning { get; init; }
-    /// <summary>Things in a valid licence that this version does not understand (unknown limits).</summary>
-    public IReadOnlyList<string> Notes { get; init; } = [];
-
     /// <summary>
     /// The lines that a tool writes to its error output at startup: why it runs as the free tier when that is a surprise (not when there is no licence),
     /// and the warning. Empty for a plain licence or no licence.
@@ -43,10 +43,50 @@ public sealed record LicenceStatus(LicenceKind Kind, string Product, string Vers
         {
             if (Problem is not null) yield return $"Licence: {Problem}";
             if (Warning is not null) yield return $"Licence: {Warning}";
-            foreach (var note in Notes) yield return $"Licence: {note}";
         }
     }
 }
 
-/// <summary>The status and the limits that follow from it.</summary>
-public sealed record Licence(LicenceStatus Status, Entitlements Entitlements);
+/// <summary>
+/// The status, and the limits that the licence sets as the token wrote them (merged: the shared ones, with those for the product on top). Without a licence
+/// there are none, and the limits class of a product has its defaults: the free tier. A product reads its own class with <see cref="ReadLimits{T}"/>.
+/// </summary>
+public sealed class Licence
+{
+    public const string FreeTierName = "the free tier";
+
+    public Licence(LicenceStatus status, string source, JsonObject limits)
+    {
+        Status = status;
+        Source = source;
+        Limits = limits;
+    }
+
+    /// <summary>The free tier, for code that is not given a licence (libraries, tests, the language server).</summary>
+    public static Licence Free { get; } = new(new LicenceStatus(LicenceKind.NoLicence, "", ""), FreeTierName, []);
+
+    /// <summary>The free tier because of <paramref name="status"/>.</summary>
+    public static Licence FreeBecause(LicenceStatus status) => new(status, FreeTierName, []);
+
+    public LicenceStatus Status { get; }
+
+    /// <summary>Who allows the limits, as the messages name it: <c>the free tier</c> or <c>the licence of Company</c>.</summary>
+    public string Source { get; }
+
+    /// <summary>The limits of the token, for this product, as written in it.</summary>
+    public JsonObject Limits { get; }
+
+    /// <summary>The limits as the class of a product has them: its defaults with what the licence names (<see cref="LicenceJson"/>).</summary>
+    public LimitsResult<T> ReadLimits<T>(JsonSerializerOptions? options = null) where T : class, new()
+    {
+        var (value, notes) = LicenceLimits.Read(typeof(T), Limits, options);
+        return new LimitsResult<T>((T)value, notes);
+    }
+
+    /// <summary>The same, for a host that knows the type of limits of its tool only as a <see cref="Type"/>.</summary>
+    public LimitsResult<object> ReadLimits(Type type, JsonSerializerOptions? options = null)
+    {
+        var (value, notes) = LicenceLimits.Read(type, Limits, options);
+        return new LimitsResult<object>(value, notes);
+    }
+}

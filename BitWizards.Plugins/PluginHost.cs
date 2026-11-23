@@ -17,9 +17,10 @@ namespace BitWizards.Plugins;
 /// </remarks>
 public sealed class PluginHost : IDisposable
 {
-    private PluginHost(ServiceProvider services, PluginCatalog catalog, IConfigurationRoot configuration, PluginOptions options, Licence licence)
+    private PluginHost(ServiceProvider services, PluginCatalog catalog, IConfigurationRoot configuration, PluginOptions options, Licence licence, IReadOnlyList<string> licenceLines)
     {
         Licence = licence;
+        LicenceLines = licenceLines;
         Services = services;
         Scope = services.CreateScope();
         Catalog = catalog;
@@ -42,10 +43,16 @@ public sealed class PluginHost : IDisposable
     public IConfigurationRoot Configuration { get; }
 
     /// <summary>
-    /// The licence, read once at startup: the status and the limits in force. Without a licence it is the free tier. A tool writes
-    /// <see cref="LicenceStatus.StartupLines"/> to its error output (nothing for no licence or a plain one), and checks the limits through <see cref="Entitlements"/>.
+    /// The licence, read once at startup: the status and the limits of the token. Without a licence it is the free tier. With <see cref="PluginHostOptions.LimitsType"/>
+    /// the limits are in the container as that class (the defaults of the class with what the licence names), for the tool and its plugins to check through <see cref="LimitCheck"/>.
     /// </summary>
     public Licence Licence { get; }
+
+    /// <summary>
+    /// What a tool writes to its error output at startup about the licence: why it runs as the free tier when that is a surprise, a warning that the range ends soon,
+    /// and what in the licence this version does not understand. Empty without a licence and for a plain one, so a tool can write it unconditionally.
+    /// </summary>
+    public IReadOnlyList<string> LicenceLines { get; }
 
     /// <summary>The options of every command, to declare on the root command (<see cref="ConfigureRoot"/> does).</summary>
     public PluginOptions Options { get; }
@@ -80,7 +87,13 @@ public sealed class PluginHost : IDisposable
         var services = new ServiceCollection();
         services.AddSingleton(licence);
         services.AddSingleton(licence.Status);
-        services.AddSingleton(licence.Entitlements);
+        var lines = licence.Status.StartupLines.ToList();
+        if (options.LimitsType is { } limitsType)
+        {
+            var limits = licence.ReadLimits(limitsType, options.LimitsJsonOptions);
+            services.AddSingleton(limitsType, limits.Value);
+            lines.AddRange(limits.Notes.Select(n => $"Licence: {n}"));
+        }
         services.AddSingleton(options);
         services.AddSingleton(catalog);
         services.AddSingleton<IConfiguration>(configuration);
@@ -97,7 +110,7 @@ public sealed class PluginHost : IDisposable
         foreach (var module in modules)
             Guard(module, "register services", catalog, () => module.RegisterServices(configuration, services));
 
-        return new PluginHost(services.BuildServiceProvider(), catalog, configuration, pluginOptions, licence);
+        return new PluginHost(services.BuildServiceProvider(), catalog, configuration, pluginOptions, licence, lines);
     }
 
     private static Licence ReadLicence(PluginHostOptions options, IConfiguration configuration, string? file)

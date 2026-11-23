@@ -43,9 +43,9 @@ public static class Licences
             return new Licence(new LicenceStatus(LicenceKind.Invalid, search.Product, search.Version)
             {
                 Origin = origin, Problem = $"the licence cannot be read ({error}), so {search.Product} runs as the free tier"
-            }, Entitlements.Free);
+            }, Licence.FreeTierName, []);
         if (token is null)
-            return new Licence(new LicenceStatus(LicenceKind.NoLicence, search.Product, search.Version), Entitlements.Free);
+            return Licence.FreeBecause(new LicenceStatus(LicenceKind.NoLicence, search.Product, search.Version));
         return LicenceValidator.Validate(token, search.Product, search.Version, search.Now(), search.Keys, origin);
     }
 

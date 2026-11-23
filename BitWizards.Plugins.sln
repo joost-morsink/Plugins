@@ -30,6 +30,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BitWizards.Licensing", "Bit
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BitWizards.Licensing.Test", "test\BitWizards.Licensing.Test\BitWizards.Licensing.Test.csproj", "{D7E25DFC-DEA5-444A-AA85-0D584805E507}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BitWizards.Licensing.Tool", "BitWizards.Licensing.Tool\BitWizards.Licensing.Tool.csproj", "{2D6383AA-B5F2-42FD-AE30-F593E98602A1}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -124,6 +126,18 @@ Global
 		{D7E25DFC-DEA5-444A-AA85-0D584805E507}.Release|x64.Build.0 = Release|Any CPU
 		{D7E25DFC-DEA5-444A-AA85-0D584805E507}.Release|x86.ActiveCfg = Release|Any CPU
 		{D7E25DFC-DEA5-444A-AA85-0D584805E507}.Release|x86.Build.0 = Release|Any CPU
+		{2D6383AA-B5F2-42FD-AE30-F593E98602A1}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{2D6383AA-B5F2-42FD-AE30-F593E98602A1}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{2D6383AA-B5F2-42FD-AE30-F593E98602A1}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{2D6383AA-B5F2-42FD-AE30-F593E98602A1}.Debug|x64.Build.0 = Debug|Any CPU
+		{2D6383AA-B5F2-42FD-AE30-F593E98602A1}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{2D6383AA-B5F2-42FD-AE30-F593E98602A1}.Debug|x86.Build.0 = Debug|Any CPU
+		{2D6383AA-B5F2-42FD-AE30-F593E98602A1}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{2D6383AA-B5F2-42FD-AE30-F593E98602A1}.Release|Any CPU.Build.0 = Release|Any CPU
+		{2D6383AA-B5F2-42FD-AE30-F593E98602A1}.Release|x64.ActiveCfg = Release|Any CPU
+		{2D6383AA-B5F2-42FD-AE30-F593E98602A1}.Release|x64.Build.0 = Release|Any CPU
+		{2D6383AA-B5F2-42FD-AE30-F593E98602A1}.Release|x86.ActiveCfg = Release|Any CPU
+		{2D6383AA-B5F2-42FD-AE30-F593E98602A1}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

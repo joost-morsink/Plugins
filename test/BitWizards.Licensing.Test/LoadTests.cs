@@ -34,7 +34,7 @@ public class LoadTests
         var licence = Licences.Load(Search());
         licence.Status.Kind.Should().Be(LicenceKind.NoLicence);
         licence.Status.StartupLines.Should().BeEmpty();
-        licence.Entitlements.Should().BeSameAs(Entitlements.Free);
+        licence.Source.Should().Be("the free tier");
     }
 
     [TestMethod]
@@ -72,7 +72,7 @@ public class LoadTests
         var licence = Licences.Load(Search() with { File = Path.Combine(_folder, "nothing.jwt") });
         licence.Status.Kind.Should().Be(LicenceKind.Invalid);
         licence.Status.Problem.Should().Contain("cannot be read");
-        licence.Entitlements.Should().BeSameAs(Entitlements.Free);
+        licence.Source.Should().Be("the free tier");
     }
 
     [TestMethod]
