@@ -29,8 +29,15 @@ public sealed class PluginOptions
         AllowMultipleArgumentsPerToken = true
     };
 
+    public Option<string?> Licence { get; } = new("--licence")
+    {
+        Description = "The file with the licence (default: the environment, then the folder of the user, then the folder of the tool).",
+        Recursive = true
+    };
+
     public void AddTo(Command command)
     {
+        command.Options.Add(Licence);
         command.Options.Add(Plugins);
         command.Options.Add(Config);
         command.Options.Add(Set);

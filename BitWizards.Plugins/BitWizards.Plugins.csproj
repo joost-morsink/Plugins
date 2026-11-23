@@ -35,6 +35,10 @@
     </ItemGroup>
 
     <ItemGroup>
+        <ProjectReference Include="..\BitWizards.Licensing\BitWizards.Licensing.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
         <InternalsVisibleTo Include="BitWizards.Plugins.Test" />
     </ItemGroup>
 

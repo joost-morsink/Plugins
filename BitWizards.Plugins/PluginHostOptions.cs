@@ -36,6 +36,18 @@ public sealed class PluginHostOptions
     /// </summary>
     public string? EnvironmentPrefix { get; init; }
 
+    /// <summary>The product in the licence (<c>ks</c>, <c>asma</c>, <c>giki</c>, <c>giki-web</c>); the name of the tool by default.</summary>
+    public string? LicenceProduct { get; init; }
+
+    /// <summary>The version of the product that the licence is checked for (semver); the informational version of <see cref="ToolAssembly"/> by default.</summary>
+    public string? Version { get; init; }
+
+    /// <summary>Changes where and how the licence is looked for, for a tool that wants other keys or another clock (tests).</summary>
+    public Func<BitWizards.Licensing.LicenceSearch, BitWizards.Licensing.LicenceSearch>? ConfigureLicenceSearch { get; init; }
+
+    /// <summary>Whether the <c>licence</c> command is added to the tool: the status of the licence and the limits in force.</summary>
+    public bool LicenceCommand { get; init; } = true;
+
     /// <summary>Whether the <c>plugins list</c> command is added to the tool.</summary>
     public bool PluginsCommand { get; init; } = true;
 
@@ -61,6 +73,8 @@ public sealed class PluginHostOptions
     /// A function that throws makes that plugin fail, with a warning, as a module that can not be created does.
     /// </summary>
     public IList<Func<Assembly, IEnumerable<IPluginModule>>> ModuleDiscovery { get; } = [];
+
+    internal string LicenceProductOrDefault => LicenceProduct is { Length: > 0 } product ? product : ToolName;
 
     internal string PluginDirectoryOrDefault => DefaultPluginDirectory is { Length: > 0 } directory ? directory : PluginDirectories.NextToTool(ToolName);
 

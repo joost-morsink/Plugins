@@ -42,6 +42,10 @@ before it, `mytool --set a=1 run` takes `run` for a value.
 | Scope | `host.Scope` is the scope of the run: the commands, and what they use, are resolved from it. Register a `IRootCommandConfigurator` (transient) so that it is |
 | Context | `IContext<ParseResult>` and `IContext<Command>` give what is resolved from `host.Scope` the command line that is being invoked. `IContext<T>` is the one of `giki` (`RunWithContext`, `RunWithContextAsync`, `IContext<T>.Create(...)`, `services.AddContext<T>(defaultValue)`): scoped, set explicitly for the code that runs with it, and put back afterwards. Use the async form for async code: a sync run ends at the first `await`. Code that runs at the same time in one scope shares the context, so give it a scope of its own |
 
+### Licence
+
+The host reads the licence once at startup (`BitWizards.Licensing`; a tool that has none runs as the free tier): `--licence <file>`, or `Licence:File` / `Licence:Token` in the configuration, or the environment (`BITWIZARDS_LICENCE`, `BITWIZARDS_LICENCE_FILE`), or `licence.jwt` in the folder of the user and then of the tool. `host.Licence` has the status and the limits in force (`host.Licence.Entitlements`, also a service), and a tool writes `host.Licence.Status.StartupLines` to its error output. `PluginHostOptions.LicenceProduct` and `Version` name the product and version the licence is checked for (the tool name and the version of its assembly by default). The `licence` command (`--format json` for a machine) shows the status; `LicenceCommand = false` leaves it out.
+
 ### Loading
 
 All assemblies in the plugin folder (and below it) are loaded into the default load context, so a type that the tool and a plugin share is one type.

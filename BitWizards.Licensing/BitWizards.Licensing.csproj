@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <RootNamespace>BitWizards.Licensing</RootNamespace>
+        <IsPackable>true</IsPackable>
+        <PackageId>BitWizards.Licensing</PackageId>
+        <Description>The licence of the tools of Bit Wizards: a signed token with version ranges and limits, the free tier, and the named limits that code checks.</Description>
+        <PackageTags>licence;license;jwt;free-tier</PackageTags>
+        <PackageLicenseExpression>MIT</PackageLicenseExpression>
+        <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
+        <PackageReadmeFile>README.md</PackageReadmeFile>
+        <RepositoryType>git</RepositoryType>
+        <RepositoryUrl>https://github.com/joost-morsink/Plugins.git</RepositoryUrl>
+        <PackageProjectUrl>https://github.com/joost-morsink/Plugins</PackageProjectUrl>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <None Include="README.md" Pack="true" PackagePath="\" />
+    </ItemGroup>
+
+    <!-- no package references: the framework has the signature (ECDSA) and JSON -->
+
+    <ItemGroup>
+        <InternalsVisibleTo Include="BitWizards.Licensing.Test" />
+    </ItemGroup>
+
+</Project>

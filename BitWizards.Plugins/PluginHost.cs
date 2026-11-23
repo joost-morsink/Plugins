@@ -1,6 +1,7 @@
 using System.CommandLine;
 using System.CommandLine.Invocation;
 using BitWizards.Plugins.Installation;
+using BitWizards.Licensing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -16,8 +17,9 @@ namespace BitWizards.Plugins;
 /// </remarks>
 public sealed class PluginHost : IDisposable
 {
-    private PluginHost(ServiceProvider services, PluginCatalog catalog, IConfigurationRoot configuration, PluginOptions options)
+    private PluginHost(ServiceProvider services, PluginCatalog catalog, IConfigurationRoot configuration, PluginOptions options, Licence licence)
     {
+        Licence = licence;
         Services = services;
         Scope = services.CreateScope();
         Catalog = catalog;
@@ -38,6 +40,12 @@ public sealed class PluginHost : IDisposable
     public PluginCatalog Catalog { get; }
 
     public IConfigurationRoot Configuration { get; }
+
+    /// <summary>
+    /// The licence, read once at startup: the status and the limits in force. Without a licence it is the free tier. A tool writes
+    /// <see cref="LicenceStatus.StartupLines"/> to its error output (nothing for no licence or a plain one), and checks the limits through <see cref="Entitlements"/>.
+    /// </summary>
+    public Licence Licence { get; }
 
     /// <summary>The options of every command, to declare on the root command (<see cref="ConfigureRoot"/> does).</summary>
     public PluginOptions Options { get; }
@@ -67,7 +75,12 @@ public sealed class PluginHost : IDisposable
         modules = modules.Where(m => Guard(m, "configure", catalog, () => m.Configure(builder))).ToList();
         var configuration = builder.Build();
 
+        var licence = ReadLicence(options, configuration, parse.GetValue(pluginOptions.Licence));
+
         var services = new ServiceCollection();
+        services.AddSingleton(licence);
+        services.AddSingleton(licence.Status);
+        services.AddSingleton(licence.Entitlements);
         services.AddSingleton(options);
         services.AddSingleton(catalog);
         services.AddSingleton<IConfiguration>(configuration);
@@ -76,13 +89,27 @@ public sealed class PluginHost : IDisposable
         services.AddContext<Command>();
         if (options.PluginsCommand)
             services.AddTransient<IRootCommandConfigurator, PluginsCommandConfigurator>();
+        if (options.LicenceCommand)
+            services.AddTransient<IRootCommandConfigurator, LicenceCommandConfigurator>();
         if (options.InstallCommand)
             services.AddTransient<IRootCommandConfigurator, PluginInstallCommandConfigurator>();
         configureServices?.Invoke(services, configuration);
         foreach (var module in modules)
             Guard(module, "register services", catalog, () => module.RegisterServices(configuration, services));
 
-        return new PluginHost(services.BuildServiceProvider(), catalog, configuration, pluginOptions);
+        return new PluginHost(services.BuildServiceProvider(), catalog, configuration, pluginOptions, licence);
+    }
+
+    private static Licence ReadLicence(PluginHostOptions options, IConfiguration configuration, string? file)
+    {
+        var assembly = options.ToolAssembly ?? System.Reflection.Assembly.GetEntryAssembly() ?? typeof(PluginHost).Assembly;
+        var search = new LicenceSearch(options.LicenceProductOrDefault, options.Version ?? Licences.VersionOf(assembly))
+        {
+            File = file ?? configuration["Licence:File"],
+            Token = configuration["Licence:Token"],
+            ToolFolder = Path.GetDirectoryName(assembly.Location) is { Length: > 0 } folder ? folder : AppContext.BaseDirectory
+        };
+        return Licences.Load(options.ConfigureLicenceSearch?.Invoke(search) ?? search);
     }
 
     /// <summary>Declares the options of every command on the root command, and lets every <see cref="IRootCommandConfigurator"/> add its commands.</summary>
