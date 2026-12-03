@@ -7,7 +7,7 @@ namespace BitWizards.Licensing;
 
 /// <summary>
 /// Reads a licence token and says what it grants for one product at one version. A token is a signed JWS (compact serialisation, ES256) with these claims:
-/// <c>company</c>, <c>products</c> (a version range per product), and optionally <c>warn_from</c> (a version per product), <c>prerelease_until</c> (a date),
+/// <c>company</c>, <c>products</c> (a version range per product), and optionally <c>exp</c> (when the licence ends), <c>warn_from</c> (a version per product), <c>prerelease_until</c> (a date),
 /// <c>limits</c> and <c>product_limits</c> (limits per product). It is signed, not encrypted: the claims are not secret. Pure and offline, and it never throws for a bad token.
 /// </summary>
 public static class LicenceValidator
@@ -51,9 +51,16 @@ public static class LicenceValidator
                     $"{product} {version} is outside the range {range} that the licence of {company} covers, so it runs as the free tier. Get a licence for this version: see {LimitCheck.LicenceUrl}.",
                     company, rangeText));
 
-            if (semver.IsPreRelease && Date(claims, "prerelease_until") is { } until && now > until)
-                return FreeTier(Free(LicenceKind.PreReleaseExpired,
-                    $"pre-release versions are licensed until {until:yyyy-MM-dd}, so {product} {version} runs as the free tier", company, rangeText));
+            var expires = Date(claims, "exp");
+            if (expires is { } exp && now > exp)
+                return FreeTier(Free(LicenceKind.Expired, $"the licence of {company} expired on {exp:yyyy-MM-dd}, so {product} runs as the free tier", company, rangeText));
+            if (semver.IsPreRelease && Date(claims, "prerelease_until") is { } until)
+            {
+                if (now > until)
+                    return FreeTier(Free(LicenceKind.PreReleaseExpired,
+                        $"pre-release versions are licensed until {until:yyyy-MM-dd}, so {product} {version} runs as the free tier", company, rangeText));
+                if (expires is not { } earlier || until < earlier) expires = until;
+            }
 
             string? warning = null;
             if (semver.IsPreRelease && !range.Contains(semver.Release))
@@ -70,7 +77,7 @@ public static class LicenceValidator
 
             return new Licence(new LicenceStatus(LicenceKind.Licensed, product, version)
             {
-                Company = company, Range = rangeText, Origin = origin, Warning = warning
+                Company = company, Range = rangeText, Origin = origin, Warning = warning, Expires = expires
             }, $"the licence of {company}", merged);
         }
     }

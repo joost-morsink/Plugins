@@ -3,7 +3,7 @@
     <!-- the issuing side of the licence: makes key pairs and signs tokens. It holds no key and is not a package: the private key is the company's, and is never in a repository. -->
     <PropertyGroup>
         <OutputType>Exe</OutputType>
-        <AssemblyName>bw-licence</AssemblyName>
+        <AssemblyName>bwlic</AssemblyName>
         <RootNamespace>BitWizards.Licensing.Tool</RootNamespace>
         <IsPackable>false</IsPackable>
     </PropertyGroup>

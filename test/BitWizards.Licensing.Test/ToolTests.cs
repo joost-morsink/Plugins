@@ -71,7 +71,7 @@ public class ToolTests
     public async Task An_issued_licence_is_accepted_by_the_validator_of_the_library()
     {
         var (code, output, error) = await Issue("--company", "Acme", "--product", "ks=[0.1.0,1)", "--product", "giki=[0.1.0,1)",
-            "--warn-from", "ks=0.9.0", "--prerelease-until", "2027-01-01",
+            "--warn-from", "ks=0.9.0", "--prerelease-until", "2027-01-01", "--expires", "2027-06-30",
             "--limit", "MAXIMUM_NUMBER_OF_PAGES=5000", "--limit", "export=true", "--limit", "MaximumNumberOfImports=null", "--limit", "ReportFormats=[\"json\",\"ttl\"]", "--limit", "Revision=Tag",
             "--product-limit", "giki:MAXIMUM_NUMBER_OF_PAGES=9000");
         code.Should().Be(0);
@@ -87,6 +87,10 @@ public class ToolTests
         limits.Value.MaximumNumberOfImports.Should().BeNull();
         limits.Value.ReportFormats.Should().Equal("json", "ttl");
         limits.Value.Revision.Should().Be(Revisions.Tag);
+        ks.Status.Expires.Should().Be(new DateTimeOffset(2027, 6, 30, 0, 0, 0, TimeSpan.Zero));
+        var after = LicenceValidator.Validate(output.Trim(), "ks", "0.9.1", new DateTimeOffset(2027, 7, 1, 0, 0, 0, TimeSpan.Zero), Keys());
+        after.Status.Kind.Should().Be(LicenceKind.Expired);
+        after.Source.Should().Be(Licence.FreeTierName);
         LicenceValidator.Validate(output.Trim(), "giki", "0.9.1", DateTimeOffset.UtcNow, Keys()).ReadLimits<TestLimits>().Value.MaximumNumberOfPages.Should().Be(9000);
         LicenceValidator.Validate(output.Trim(), "ks", "0.9.1", DateTimeOffset.UtcNow, new Issuer().Keys).Status.Kind.Should().Be(LicenceKind.Invalid);
     }
@@ -134,6 +138,7 @@ public class ToolTests
     [DataRow("--product", "ks")]
     [DataRow("--warn-from", "giki=0.9.0")] // the product is not in the licence
     [DataRow("--prerelease-until", "never")]
+    [DataRow("--expires", "never")]
     [DataRow("--limit", "pages")]
     [DataRow("--product-limit", "asma:Pages=3")] // the product is not in the licence
     public async Task Claims_that_nothing_would_accept_are_refused_before_they_are_signed(string option, string value)

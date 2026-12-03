@@ -16,6 +16,8 @@ public enum LicenceKind
     OutsideRange,
     /// <summary>The version is a pre-release and the licence only covers pre-releases until a date that has passed.</summary>
     PreReleaseExpired,
+    /// <summary>The licence has an expiry date (<c>exp</c>) that has passed.</summary>
+    Expired,
     /// <summary>A licence was found but cannot be used: malformed, not signed by a known key, a version that is not semver.</summary>
     Invalid
 }
@@ -27,6 +29,8 @@ public sealed record LicenceStatus(LicenceKind Kind, string Product, string Vers
     public string? Company { get; init; }
     /// <summary>The range of the licence for this product, as written in it.</summary>
     public string? Range { get; init; }
+    /// <summary>When the licence ends for this version (its <c>exp</c>, and for a pre-release also <c>prerelease_until</c>, the earlier of them); <c>null</c> when it does not.</summary>
+    public DateTimeOffset? Expires { get; init; }
     /// <summary>Where the licence was read from (a file, an environment variable...).</summary>
     public string? Origin { get; init; }
     /// <summary>What was wrong, for <see cref="LicenceKind.Invalid"/> and the others that run as the free tier; <c>null</c> when nothing is.</summary>
@@ -77,16 +81,19 @@ public sealed class Licence
     public JsonObject Limits { get; }
 
     /// <summary>The limits as the class of a product has them: its defaults with what the licence names (<see cref="LicenceJson"/>).</summary>
-    public LimitsResult<T> ReadLimits<T>(JsonSerializerOptions? options = null) where T : class, new()
+    public LimitsResult<T> ReadLimits<T>(JsonSerializerOptions? options = null) where T : ProductLimits, new()
     {
         var (value, notes) = LicenceLimits.Read(typeof(T), Limits, options);
-        return new LimitsResult<T>((T)value, notes);
+        var limits = (T)value;
+        limits.Attach(this);
+        return new LimitsResult<T>(limits, notes);
     }
 
     /// <summary>The same, for a host that knows the type of limits of its tool only as a <see cref="Type"/>.</summary>
     public LimitsResult<object> ReadLimits(Type type, JsonSerializerOptions? options = null)
     {
         var (value, notes) = LicenceLimits.Read(type, Limits, options);
+        if (value is ProductLimits limits) limits.Attach(this);
         return new LimitsResult<object>(value, notes);
     }
 }

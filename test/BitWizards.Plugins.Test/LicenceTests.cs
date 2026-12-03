@@ -26,7 +26,7 @@ public class LicenceTests
     }
 
     /// <summary>What a tool has as limits: the free tier is what the initialisers say.</summary>
-    public sealed class ToolLimits
+    public sealed class ToolLimits : BitWizards.Licensing.ProductLimits
     {
         [JsonPropertyName("MAXIMUM_NUMBER_OF_PAGES")]
         public long? MaximumNumberOfPages { get; init; } = 50;
@@ -92,6 +92,30 @@ public class LicenceTests
         host.Services.GetRequiredService<ToolLimits>().Export.Should().BeFalse("what the licence does not name stays what the class has");
         host.Services.GetRequiredService<LicenceStatus>().Company.Should().Be("Acme");
         output.Should().Contain("licensed to Acme (versions [0.1.0, 1))").And.Contain("MAXIMUM_NUMBER_OF_PAGES = 777").And.Contain("the licence of Acme");
+    }
+
+    [TestMethod]
+    public async Task The_keys_of_the_tool_decide_which_licences_are_valid()
+    {
+        var path = Write(Token());
+        var own = Options();
+        // the keys come from the options of the tool, not from the library (which holds none)
+        var keyed = new PluginHostOptions("tool")
+        {
+            DefaultConfigFile = own.DefaultConfigFile, DefaultUserConfigFile = own.DefaultUserConfigFile, EnvironmentPrefix = "", Version = "0.11.0",
+            LicenceKeys = new LicenceKeys().Add("t", Key),
+            ConfigureLicenceSearch = search => search with { Environment = _ => null, UserFolder = null, ToolFolder = null }
+        };
+        var (_, _, withKeys) = await Run(keyed, "licence", "--licence", path);
+        using (withKeys) withKeys.Licence.Status.IsLicensed.Should().BeTrue();
+
+        var keyless = new PluginHostOptions("tool")
+        {
+            DefaultConfigFile = own.DefaultConfigFile, DefaultUserConfigFile = own.DefaultUserConfigFile, EnvironmentPrefix = "", Version = "0.11.0",
+            ConfigureLicenceSearch = search => search with { Environment = _ => null, UserFolder = null, ToolFolder = null }
+        };
+        var (_, _, without) = await Run(keyless, "licence", "--licence", path);
+        using (without) without.Licence.Status.IsLicensed.Should().BeFalse("a tool that ships no keys can verify nothing");
     }
 
     [TestMethod]

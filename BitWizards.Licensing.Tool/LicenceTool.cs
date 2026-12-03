@@ -6,7 +6,7 @@ using System.Text.Json.Nodes;
 namespace BitWizards.Licensing.Tool;
 
 /// <summary>
-/// <c>bw-licence</c>: <c>keys new</c> makes a key pair, <c>issue</c> signs a licence, <c>inspect</c> shows what a token says (without trusting it), and <c>check</c> asks what
+/// <c>bwlic</c>: <c>keys new</c> makes a key pair, <c>issue</c> signs a licence, <c>inspect</c> shows what a token says (without trusting it), and <c>check</c> asks what
 /// a token grants for a product and version, as the products do. Exit codes as in the tools: 0 done, 2 not carried out (usage, a file, claims that are wrong),
 /// 3 for <c>check</c> when the licence does not apply (the free tier).
 /// </summary>
@@ -31,7 +31,7 @@ public static class LicenceTool
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or JsonException or System.Security.Cryptography.CryptographicException)
         {
-            error.WriteLine($"bw-licence: {ex.Message}");
+            error.WriteLine($"bwlic: {ex.Message}");
             return 2;
         }
     }
@@ -46,7 +46,7 @@ public static class LicenceTool
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or JsonException or System.Security.Cryptography.CryptographicException)
             {
-                parse.InvocationConfiguration.Error.WriteLine($"bw-licence: {ex.Message}");
+                parse.InvocationConfiguration.Error.WriteLine($"bwlic: {ex.Message}");
                 return 2;
             }
         });
@@ -61,7 +61,7 @@ public static class LicenceTool
             var id = parse.GetValue(kid)!;
             if (!KeyFiles.IsKeyId(id))
             {
-                parse.InvocationConfiguration.Error.WriteLine("bw-licence: a key id is letters, digits, '-', '_' and '.'.");
+                parse.InvocationConfiguration.Error.WriteLine("bwlic: a key id is letters, digits, '-', '_' and '.'.");
                 return 2;
             }
             var (privatePath, publicPath, embedded) = KeyFiles.Generate(id, parse.GetValue(directory)!);
@@ -69,7 +69,7 @@ public static class LicenceTool
             o.WriteLine($"Private key: {privatePath}");
             o.WriteLine("  Keep it secret: in a key vault or password manager, never in a repository. A licence is only as trustworthy as this file.");
             o.WriteLine($"Public key:  {publicPath}");
-            o.WriteLine("To ship it in the products (LicenceKeys.Embedded):");
+            o.WriteLine("To ship it in each product that checks licences (PluginHostOptions.LicenceKeys, with the kid and this base64 in the product's own key list):");
             o.WriteLine($"  [\"{id}\"] = \"{embedded}\"");
             return 0;
         });
@@ -87,13 +87,14 @@ public static class LicenceTool
         var company = new Option<string?>("--company") { Description = "Who the licence is for." };
         var warn = Many("--warn-from", "A product and the version from which it warns that the range ends soon: ks=0.9.0.");
         var until = new Option<string?>("--prerelease-until") { Description = "Until when pre-release versions are licensed (a date)." };
+        var expires = new Option<string?>("--expires") { Description = "When the licence ends (a date, or seconds since 1970): the exp claim. After it every product runs as the free tier." };
         var limits = new Option<string?>("--limits") { Description = "The limits for every product: a JSON object, or a file with one." };
         var limit = Many("--limit", "One limit for every product: NAME=VALUE, the value as JSON (50, true, null, [\"json\",\"ttl\"]) or else text. Repeat it.");
         var productLimit = Many("--product-limit", "One limit for one product: product:NAME=VALUE. Repeat it.");
-        var profile = new Option<string?>("--profile") { Description = "A JSON file with claims (products, limits, product_limits, warn_from, prerelease_until, company) to start from: the usual licence. The other options are added to it and win." };
+        var profile = new Option<string?>("--profile") { Description = "A JSON file with claims (products, limits, product_limits, warn_from, exp, prerelease_until, company) to start from: the usual licence. The other options are added to it and win." };
         var output = new Option<string?>("--out", "-o") { Description = "Where to write the token (default: the output)." };
         var command = new Command("issue", "Sign a licence")
-            { key, kid, company, ProductOption, warn, until, limits, limit, productLimit, profile, output };
+            { key, kid, company, ProductOption, warn, until, expires, limits, limit, productLimit, profile, output };
         Act(command, parse =>
         {
             var o = parse.InvocationConfiguration.Output;
@@ -105,6 +106,7 @@ public static class LicenceTool
             foreach (var pair in parse.GetValue(warn) ?? [])
                 Object(claims, "warn_from")[Split(pair, '=', "--warn-from").Name] = Split(pair, '=', "--warn-from").Value;
             if (parse.GetValue(until) is { } date) claims["prerelease_until"] = date;
+            if (parse.GetValue(expires) is { } end) claims["exp"] = end;
             if (parse.GetValue(limits) is { } given)
             {
                 var text = given.TrimStart().StartsWith('{') ? given : File.ReadAllText(given);
@@ -125,7 +127,7 @@ public static class LicenceTool
             var problems = TokenIssuer.Problems(claims).ToList();
             if (problems.Count > 0)
             {
-                foreach (var problem in problems) e.WriteLine($"bw-licence: {problem}.");
+                foreach (var problem in problems) e.WriteLine($"bwlic: {problem}.");
                 return 2;
             }
 
@@ -138,7 +140,7 @@ public static class LicenceTool
             var first = claims["products"]!.AsObject().First().Key;
             if (LicenceValidator.Validate(token, first, "0.0.0", DateTimeOffset.UtcNow, new LicenceKeys().Add(id, publicKey)).Status.Kind == LicenceKind.Invalid)
             {
-                e.WriteLine("bw-licence: the token that was made does not verify with the public half of the key.");
+                e.WriteLine("bwlic: the token that was made does not verify with the public half of the key.");
                 return 2;
             }
 
@@ -185,7 +187,7 @@ public static class LicenceTool
             var parts = TokenOf(parse.GetValue(token)!).Split('.');
             if (parts.Length != 3)
             {
-                parse.InvocationConfiguration.Error.WriteLine("bw-licence: that is not a signed token.");
+                parse.InvocationConfiguration.Error.WriteLine("bwlic: that is not a signed token.");
                 return 2;
             }
             var pretty = new JsonSerializerOptions { WriteIndented = true };

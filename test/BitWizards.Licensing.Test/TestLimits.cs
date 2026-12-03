@@ -5,7 +5,7 @@ namespace BitWizards.Licensing.Test;
 public enum Revisions { Branch, Tag, Commit }
 
 /// <summary>What a product has: a class whose initialisers are the free tier. Null is unlimited for what is nullable.</summary>
-public sealed class TestLimits
+public sealed class TestLimits : ProductLimits
 {
     [JsonPropertyName("MAXIMUM_NUMBER_OF_PAGES")]
     public long? MaximumNumberOfPages { get; init; } = 50;

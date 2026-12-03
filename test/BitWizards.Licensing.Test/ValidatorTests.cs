@@ -61,7 +61,7 @@ public class ValidatorTests
         other.Notes.Should().ContainSingle().Which.Should().Contain("maximumPages");
     }
 
-    private sealed class OtherLimits
+    private sealed class OtherLimits : ProductLimits
     {
         public int Pages { get; init; } = 1;
     }
@@ -223,6 +223,6 @@ public class ValidatorTests
     }
 
     [TestMethod]
-    public void The_embedded_keys_have_no_production_key_yet()
-        => Check(_issuer.Token(Claims()), keys: LicenceKeys.Embedded).Status.Problem.Should().Contain("not known");
+    public void Without_keys_of_the_product_no_token_is_valid()
+        => Check(_issuer.Token(Claims()), keys: new LicenceKeys()).Status.Problem.Should().Contain("not known");
 }

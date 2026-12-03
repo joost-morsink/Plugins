@@ -51,6 +51,12 @@ public sealed class PluginHostOptions
     /// <summary>The options (names, converters) to read <see cref="LimitsType"/> with; <see cref="BitWizards.Licensing.LicenceJson.Options"/> by default.</summary>
     public System.Text.Json.JsonSerializerOptions? LimitsJsonOptions { get; init; }
 
+    /// <summary>
+    /// The public keys that this tool checks licences against (<see cref="BitWizards.Licensing.LicenceKeys.FromSubjectPublicKeyInfo"/>): every product that checks licences ships
+    /// its own, the library holds none. Without them no token is valid and the tool runs as the free tier.
+    /// </summary>
+    public BitWizards.Licensing.LicenceKeys? LicenceKeys { get; init; }
+
     /// <summary>Changes where and how the licence is looked for, for a tool that wants other keys or another clock (tests).</summary>
     public Func<BitWizards.Licensing.LicenceSearch, BitWizards.Licensing.LicenceSearch>? ConfigureLicenceSearch { get; init; }
 

@@ -21,20 +21,20 @@ public static class LimitCheck
     public static string HowToGet => $"A licence lifts this: see {LicenceUrl}.";
 
     /// <summary>A count against a maximum; <c>null</c> is unlimited.</summary>
-    public static LimitExceeded? Count(Licence licence, string limit, string noun, long count, long? maximum)
+    public static LimitExceeded? Count(Licence licence, string limit, long count, long? maximum)
         => maximum is { } m && count > m
-            ? new LimitExceeded(limit, $"{count} {noun}, but {licence.Source} allows at most {m} (limit {limit}). {HowToGet}")
+            ? new LimitExceeded(limit, $"{count} is over the limit {limit}: {licence.Source} allows at most {m}. {HowToGet}")
             : null;
 
     /// <summary>A feature that is on or off.</summary>
-    public static LimitExceeded? Enabled(Licence licence, string limit, string feature, bool enabled)
-        => enabled ? null : new LimitExceeded(limit, $"The {feature} is not available: {licence.Source} has it off (limit {limit}). {HowToGet}");
+    public static LimitExceeded? Enabled(Licence licence, string limit, bool enabled)
+        => enabled ? null : new LimitExceeded(limit, $"The limit {limit} is off: {licence.Source} does not allow this. {HowToGet}");
 
     /// <summary>One of a set of values that are allowed, such as a report format; <c>null</c> allowed is all of them.</summary>
-    public static LimitExceeded? OneOf(Licence licence, string limit, string noun, string item, IReadOnlyCollection<string>? allowed)
+    public static LimitExceeded? OneOf(Licence licence, string limit, string item, IReadOnlyCollection<string>? allowed)
         => allowed is null || allowed.Contains(item, StringComparer.OrdinalIgnoreCase)
             ? null
-            : new LimitExceeded(limit, $"'{item}' is not available among the {noun}: {licence.Source} allows {string.Join(", ", allowed)} (limit {limit}). {HowToGet}");
+            : new LimitExceeded(limit, $"'{item}' is not allowed by the limit {limit}: {licence.Source} allows {string.Join(", ", allowed)}. {HowToGet}");
 
     public static void OrThrow(this LimitExceeded? exceeded)
     {

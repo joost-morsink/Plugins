@@ -17,7 +17,8 @@ public sealed record LicenceSearch(string Product, string Version)
     public string? UserFolder { get; init; } = Licences.UserFolder;
     /// <summary><c>licence.jwt</c> in this folder: the folder of the tool. Default: where the tool is.</summary>
     public string? ToolFolder { get; init; } = AppContext.BaseDirectory;
-    public LicenceKeys Keys { get; init; } = LicenceKeys.Embedded;
+    /// <summary>The public keys of the product that checks the licence. None (the default) means no token is valid and everything is the free tier.</summary>
+    public LicenceKeys Keys { get; init; } = new();
     public Func<DateTimeOffset> Now { get; init; } = () => DateTimeOffset.UtcNow;
 }
 

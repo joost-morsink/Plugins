@@ -120,6 +120,7 @@ public sealed class PluginHost : IDisposable
         {
             File = file ?? configuration["Licence:File"],
             Token = configuration["Licence:Token"],
+            Keys = options.LicenceKeys ?? new LicenceKeys(),
             ToolFolder = Path.GetDirectoryName(assembly.Location) is { Length: > 0 } folder ? folder : AppContext.BaseDirectory
         };
         return Licences.Load(options.ConfigureLicenceSearch?.Invoke(search) ?? search);

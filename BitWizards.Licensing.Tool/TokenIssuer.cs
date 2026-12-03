@@ -52,6 +52,9 @@ internal static class TokenIssuer
         if (claims["prerelease_until"] is { } until && !(until is JsonValue u && (u.GetValueKind() == JsonValueKind.Number
                 || u.GetValueKind() == JsonValueKind.String && DateTimeOffset.TryParse(u.GetValue<string>(), out _))))
             yield return "prerelease_until is a date";
+        if (claims["exp"] is { } exp && !(exp is JsonValue e && (e.GetValueKind() == JsonValueKind.Number
+                || e.GetValueKind() == JsonValueKind.String && DateTimeOffset.TryParse(e.GetValue<string>(), out _))))
+            yield return "exp is a date";
         if (claims.ContainsKey("limits") && claims["limits"] is not JsonObject)
             yield return "limits is an object";
         if (claims["product_limits"] is JsonObject perProduct)
