@@ -135,6 +135,7 @@ public class ToolTests
 
     [TestMethod]
     [DataRow("--product", "ks=soon")]
+    [DataRow("--perpetual", "ks=soon")]
     [DataRow("--product", "ks")]
     [DataRow("--warn-from", "giki=0.9.0")] // the product is not in the licence
     [DataRow("--prerelease-until", "never")]
@@ -147,6 +148,18 @@ public class ToolTests
         code.Should().Be(2);
         output.Should().BeEmpty();
         error.Should().NotBeEmpty();
+    }
+
+    [TestMethod]
+    public async Task A_licence_can_be_perpetual_only()
+    {
+        var (code, output, error) = await Issue("--company", "Acme", "--perpetual", "ks=[0.1.0,1)", "--expires", "2020-01-01");
+        code.Should().Be(0);
+        error.Should().Contain("ks [0.1.0,1) perpetual");
+        var check = await Run("check", output.Trim(), "--public", Public(), "--product", "ks", "--version", "0.11.0");
+        check.Code.Should().Be(0);
+        check.Output.Should().Contain("perpetual [0.1.0,1)");
+        (await Run("inspect", (await Issue("--company", "Acme", "--product", "ks=[0.1.0,1)")).Output.Trim())).Output.Should().NotContain("perpetual");
     }
 
     [TestMethod]

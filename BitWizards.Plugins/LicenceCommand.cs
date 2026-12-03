@@ -35,7 +35,7 @@ internal sealed class LicenceCommandConfigurator(Licence licence, PluginHostOpti
         var s = licence.Status;
         writer.WriteLine($"{s.Product} {s.Version}: " + s.Kind switch
         {
-            LicenceKind.Licensed => $"licensed to {s.Company} (versions {s.Range})",
+            LicenceKind.Licensed => $"licensed to {s.Company} (versions {s.Covers})",
             LicenceKind.NoLicence => "no licence: the free tier",
             _ => "the free tier (the licence does not apply)"
         });
@@ -51,7 +51,7 @@ internal sealed class LicenceCommandConfigurator(Licence licence, PluginHostOpti
         var s = licence.Status;
         writer.WriteLine(JsonSerializer.Serialize(new
         {
-            product = s.Product, version = s.Version, status = s.Kind.ToString(), licensed = s.IsLicensed, company = s.Company, range = s.Range,
+            product = s.Product, version = s.Version, status = s.Kind.ToString(), licensed = s.IsLicensed, company = s.Company, range = s.Range, perpetual = s.Perpetual, expires = s.Expires, range_expires = s.TermExpires,
             origin = s.Origin, problem = s.Problem, warning = s.Warning, source = licence.Source, limits
         }, new JsonSerializerOptions { WriteIndented = true }));
     }

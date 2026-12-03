@@ -7,8 +7,8 @@ namespace BitWizards.Licensing;
 
 /// <summary>
 /// Reads a licence token and says what it grants for one product at one version. A token is a signed JWS (compact serialisation, ES256) with these claims:
-/// <c>company</c>, <c>products</c> (a version range per product), and optionally <c>exp</c> (when the licence ends), <c>warn_from</c> (a version per product), <c>prerelease_until</c> (a date),
-/// <c>limits</c> and <c>product_limits</c> (limits per product). It is signed, not encrypted: the claims are not secret. Pure and offline, and it never throws for a bad token.
+/// <c>company</c>, and optionally <c>products</c> (a version range per product, valid until <c>exp</c>), <c>exp</c> (when that ends), <c>perpetual</c> (a version range per product that does not end),
+/// <c>warn_from</c> (a version per product), <c>prerelease_until</c> (a date), <c>limits</c> and <c>product_limits</c> (limits per product). It is signed, not encrypted: the claims are not secret. Pure and offline, and it never throws for a bad token.
 /// </summary>
 public static class LicenceValidator
 {
@@ -38,33 +38,51 @@ public static class LicenceValidator
             var claims = payload.RootElement;
             if (claims.ValueKind != JsonValueKind.Object)
                 return FreeTier(Free(LicenceKind.Invalid, $"the licence has no claims, so {product} runs as the free tier"));
-            var company = Text(claims, "company");
-            if (company is null || !claims.TryGetProperty("products", out var products) || products.ValueKind != JsonValueKind.Object)
-                return FreeTier(Free(LicenceKind.Invalid, $"the licence has no company or no products, so {product} runs as the free tier"));
+            if (Text(claims, "company") is not { } company)
+                return FreeTier(Free(LicenceKind.Invalid, $"the licence has no company, so {product} runs as the free tier"));
 
-            if (Text(products, product) is not { } rangeText)
-                return FreeTier(Free(LicenceKind.ProductNotLicensed, $"the licence of {company} does not cover {product}, so it runs as the free tier", company));
-            if (!VersionRange.TryParse(rangeText, out var range))
-                return FreeTier(Free(LicenceKind.Invalid, $"the range '{rangeText}' for {product} in the licence is not a version range, so it runs as the free tier", company));
-            if (!range.Contains(semver))
-                return FreeTier(Free(LicenceKind.OutsideRange,
-                    $"{product} {version} is outside the range {range} that the licence of {company} covers, so it runs as the free tier. Get a licence for this version: see {LimitCheck.LicenceUrl}.",
-                    company, rangeText));
-
-            var expires = Date(claims, "exp");
-            if (expires is { } exp && now > exp)
-                return FreeTier(Free(LicenceKind.Expired, $"the licence of {company} expired on {exp:yyyy-MM-dd}, so {product} runs as the free tier", company, rangeText));
-            if (semver.IsPreRelease && Date(claims, "prerelease_until") is { } until)
+            // a claim, or the entry of a product in it, that is absent or null is not there
+            string[] names = ["products", "perpetual"];
+            var ranges = new VersionRange?[names.Length];
+            for (var i = 0; i < names.Length; i++)
             {
-                if (now > until)
-                    return FreeTier(Free(LicenceKind.PreReleaseExpired,
-                        $"pre-release versions are licensed until {until:yyyy-MM-dd}, so {product} {version} runs as the free tier", company, rangeText));
-                if (expires is not { } earlier || until < earlier) expires = until;
+                if (!claims.TryGetProperty(names[i], out var map) || map.ValueKind == JsonValueKind.Null) continue;
+                if (map.ValueKind != JsonValueKind.Object)
+                    return FreeTier(Free(LicenceKind.Invalid, $"{names[i]} in the licence is not an object, so {product} runs as the free tier", company));
+                if (!map.TryGetProperty(product, out var entry) || entry.ValueKind == JsonValueKind.Null) continue;
+                var text = entry.ValueKind == JsonValueKind.String ? entry.GetString()! : entry.GetRawText();
+                if (!VersionRange.TryParse(text, out var parsed))
+                    return FreeTier(Free(LicenceKind.Invalid, $"the range '{text}' for {product} in {names[i]} of the licence is not a version range, so it runs as the free tier", company));
+                ranges[i] = parsed;
             }
 
+            var terms = new LicenceTerms(ranges[0], ranges[1], Date(claims, "exp"), Date(claims, "prerelease_until"));
+            if (terms.Range is null && terms.Perpetual is null)
+                return FreeTier(Free(LicenceKind.ProductNotLicensed, $"the licence of {company} does not cover {product}, so it runs as the free tier", company));
+            LicenceStatus Found(LicenceKind kind, string? problem = null) => Free(kind, problem, company, terms.Range?.Text) with
+            {
+                Perpetual = terms.Perpetual?.Text, TermExpires = terms.Range is null ? null : terms.Exp, Terms = terms
+            };
+
+            var (coverage, expires) = terms.For(semver, now);
+            switch (coverage)
+            {
+                case Coverage.Outside:
+                    var covered = string.Join(" or ", new[] { terms.Range?.Text, terms.Perpetual is { } p ? $"{p} (perpetual)" : null }.Where(t => t is not null));
+                    return FreeTier(Found(LicenceKind.OutsideRange,
+                        $"{product} {version} is outside the range {covered} that the licence of {company} covers, so it runs as the free tier. Get a licence for this version: see {LimitCheck.LicenceUrl}."));
+                case Coverage.Expired:
+                    return FreeTier(Found(LicenceKind.Expired, $"the licence of {company} expired on {expires:yyyy-MM-dd}, so {product} {version} runs as the free tier"));
+                case Coverage.PreReleaseExpired:
+                    return FreeTier(Found(LicenceKind.PreReleaseExpired,
+                        $"pre-release versions are licensed until {expires:yyyy-MM-dd}, so {product} {version} runs as the free tier"));
+            }
+
+            // the range that the warnings name: that of products while it holds the version, since it is the one that a newer version would come from
+            var range = terms.Range is { } term && term.Contains(semver) && !(now > terms.Exp) ? term : terms.Perpetual!;
             string? warning = null;
-            if (semver.IsPreRelease && !range.Contains(semver.Release))
-                warning = $"{product} {version} is a pre-release of {semver.Release}, which is outside the range {range} of the licence of {company}: the release needs a new licence.";
+            if (semver.IsPreRelease && terms.For(semver.Release, now).Coverage is Coverage.Outside or Coverage.Expired)
+                warning = $"{product} {version} is a pre-release of {semver.Release}, which the licence of {company} does not cover: the release needs a new licence.";
             else if (claims.TryGetProperty("warn_from", out var warn) && warn.ValueKind == JsonValueKind.Object
                      && Text(warn, product) is { } from && SemVer.TryParse(from, out var warnFrom) && semver >= warnFrom)
                 warning = $"{product} {version} is near the end of the range {range} of the licence of {company}: the next major version needs a new licence.";
@@ -75,10 +93,7 @@ public static class LicenceValidator
                 foreach (var property in own.EnumerateObject())
                     merged[property.Name] = JsonNode.Parse(property.Value.GetRawText());
 
-            return new Licence(new LicenceStatus(LicenceKind.Licensed, product, version)
-            {
-                Company = company, Range = rangeText, Origin = origin, Warning = warning, Expires = expires
-            }, $"the licence of {company}", merged);
+            return new Licence(Found(LicenceKind.Licensed) with { Warning = warning, Expires = expires }, $"the licence of {company}", merged);
         }
     }
 

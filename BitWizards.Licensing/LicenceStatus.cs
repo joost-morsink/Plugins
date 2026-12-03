@@ -10,13 +10,13 @@ public enum LicenceKind
     Licensed,
     /// <summary>No licence was found: the free tier, and nothing is said about it.</summary>
     NoLicence,
-    /// <summary>The licence does not name this product.</summary>
+    /// <summary>The licence does not name this product, in <c>products</c> or in <c>perpetual</c>.</summary>
     ProductNotLicensed,
     /// <summary>The version of the product is outside the licensed range.</summary>
     OutsideRange,
     /// <summary>The version is a pre-release and the licence only covers pre-releases until a date that has passed.</summary>
     PreReleaseExpired,
-    /// <summary>The licence has an expiry date (<c>exp</c>) that has passed.</summary>
+    /// <summary>The licence has an expiry date (<c>exp</c>) that has passed, and the version is not in the perpetual range.</summary>
     Expired,
     /// <summary>A licence was found but cannot be used: malformed, not signed by a known key, a version that is not semver.</summary>
     Invalid
@@ -27,9 +27,28 @@ public sealed record LicenceStatus(LicenceKind Kind, string Product, string Vers
 {
     public bool IsLicensed => Kind == LicenceKind.Licensed;
     public string? Company { get; init; }
-    /// <summary>The range of the licence for this product, as written in it.</summary>
+    /// <summary>The range of <c>products</c> for this product, as written in the licence: valid until <see cref="TermExpires"/>.</summary>
     public string? Range { get; init; }
-    /// <summary>When the licence ends for this version (its <c>exp</c>, and for a pre-release also <c>prerelease_until</c>, the earlier of them); <c>null</c> when it does not.</summary>
+    /// <summary>The range of <c>perpetual</c> for this product, as written in the licence: it does not end; <c>null</c> when there is no perpetual licence.</summary>
+    public string? Perpetual { get; init; }
+    /// <summary>When <see cref="Range"/> ends (the <c>exp</c> claim); <c>null</c> when it does not, or there is no such range.</summary>
+    public DateTimeOffset? TermExpires { get; init; }
+    /// <summary>The ranges and dates as read, for the checks that are made later; <c>null</c> when there are none.</summary>
+    internal LicenceTerms? Terms { get; init; }
+    /// <summary>The versions that the licence covers for this product, in words; <c>null</c> when it names none.</summary>
+    public string? Covers
+    {
+        get
+        {
+            var term = Range is null ? null : TermExpires is { } end ? $"{Range} until {end:yyyy-MM-dd}" : Range;
+            var perpetual = Perpetual is null ? null : $"perpetual {Perpetual}";
+            return term is null ? perpetual : perpetual is null ? term : $"{term}; {perpetual}";
+        }
+    }
+    /// <summary>
+    /// When the licence ends for this version: <c>exp</c> unless the version is in the perpetual range, and for a pre-release also <c>prerelease_until</c>,
+    /// the earlier of them; <c>null</c> when it does not.
+    /// </summary>
     public DateTimeOffset? Expires { get; init; }
     /// <summary>Where the licence was read from (a file, an environment variable...).</summary>
     public string? Origin { get; init; }

@@ -27,23 +27,34 @@ internal static class TokenIssuer
         return Convert.FromBase64String(s.PadRight(s.Length + (4 - s.Length % 4) % 4, '='));
     }
 
+    /// <summary>The products that the claims give a range, in <c>products</c> or in <c>perpetual</c>.</summary>
+    public static IEnumerable<string> Products(JsonObject claims)
+        => new[] { "products", "perpetual" }.SelectMany(name => claims[name] as JsonObject ?? []).Where(p => p.Value is not null).Select(p => p.Key).Distinct();
+
     /// <summary>The problems with claims that would make a licence that nothing accepts: a licence with a range that is not one is caught here and not at the customer.</summary>
     public static IEnumerable<string> Problems(JsonObject claims)
     {
         if (claims["company"] is not JsonValue company || company.GetValueKind() != JsonValueKind.String || string.IsNullOrWhiteSpace(company.GetValue<string>()))
             yield return "the licence needs a company";
-        if (claims["products"] is not JsonObject { Count: > 0 } products)
+        foreach (var name in new[] { "products", "perpetual" })
         {
-            yield return "the licence needs at least one product, such as --product ks=[0.1.0,1)";
-            products = [];
+            if (claims[name] is null) continue;
+            if (claims[name] is not JsonObject map)
+            {
+                yield return $"{name} is an object with a version range per product";
+                continue;
+            }
+            foreach (var (product, range) in map)
+                if (range is not null && (range is not JsonValue v || v.GetValueKind() != JsonValueKind.String || !VersionRange.TryParse(v.GetValue<string>(), out _)))
+                    yield return $"the range of {product} in {name} is not a version range such as [0.1.0,1)";
         }
-        foreach (var (product, range) in products)
-            if (range is not JsonValue v || v.GetValueKind() != JsonValueKind.String || !VersionRange.TryParse(v.GetValue<string>(), out _))
-                yield return $"the range of {product} is not a version range such as [0.1.0,1)";
+        var products = Products(claims).ToHashSet();
+        if (products.Count == 0)
+            yield return "the licence needs at least one product, such as --product ks=[0.1.0,1) or --perpetual ks=[0.1.0,1)";
         if (claims["warn_from"] is JsonObject warn)
             foreach (var (product, version) in warn)
             {
-                if (!products.ContainsKey(product)) yield return $"warn_from names {product}, which the licence does not cover";
+                if (!products.Contains(product)) yield return $"warn_from names {product}, which the licence does not cover";
                 if (version is not JsonValue w || w.GetValueKind() != JsonValueKind.String || !SemVer.TryParse(w.GetValue<string>(), out _))
                     yield return $"the warn_from version of {product} is not a version";
             }
@@ -60,7 +71,7 @@ internal static class TokenIssuer
         if (claims["product_limits"] is JsonObject perProduct)
             foreach (var (product, limits) in perProduct)
             {
-                if (!products.ContainsKey(product)) yield return $"product_limits names {product}, which the licence does not cover";
+                if (!products.Contains(product)) yield return $"product_limits names {product}, which the licence does not cover";
                 if (limits is not JsonObject) yield return $"the limits of {product} are an object";
             }
         else if (claims.ContainsKey("product_limits"))

@@ -120,4 +120,19 @@ public class LimitChecksTests
         licence.Status.Problem.Should().Contain("expired on 2026-01-01");
         licence.Source.Should().Be(Licence.FreeTierName);
     }
+
+    [TestMethod]
+    public void A_perpetual_version_is_still_checked_against_the_licence_after_the_expiry()
+    {
+        var issuer = new Issuer();
+        var now = new DateTimeOffset(2026, 11, 23, 0, 0, 0, TimeSpan.Zero);
+        var token = issuer.Token(new { company = "Acme", products = new { ks = "[0.1.0, 1)" }, perpetual = new { ks = "[0.1.0, 0.5)" }, exp = "2026-12-01", limits = new { export = true } });
+        var limits = LicenceValidator.Validate(token, "ks", "0.4.0", now, issuer.Keys).ReadLimits<TestLimits>().Value;
+        var later = now.AddYears(5);
+        limits.Problem(later).Should().BeNull();
+        // a part with a version of its own, which only the range with an end covers
+        limits.Version = SemVer.TryParse("0.11.0", out var part) ? part : null;
+        limits.Problem(now).Should().BeNull();
+        limits.Problem(later).Should().Contain("expired on 2026-12-01");
+    }
 }

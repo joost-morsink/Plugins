@@ -215,10 +215,46 @@ public class ValidatorTests
         => Check(token).Status.Kind.Should().Be(LicenceKind.Invalid);
 
     [TestMethod]
-    public void A_licence_without_company_or_products_is_invalid()
+    public void A_perpetual_range_needs_no_other_range_and_does_not_end()
+    {
+        var licence = Check(_issuer.Token(new { company = "Acme", perpetual = new { ks = "[0.1.0, 1)" }, exp = "2026-01-01" }));
+        licence.Status.IsLicensed.Should().BeTrue();
+        licence.Status.Expires.Should().BeNull();
+        licence.Status.Range.Should().BeNull();
+        licence.Status.Perpetual.Should().Be("[0.1.0, 1)");
+    }
+
+    [TestMethod]
+    [DataRow("0.4.0", LicenceKind.Licensed)]
+    [DataRow("0.11.0", LicenceKind.Expired)]
+    [DataRow("1.0.0", LicenceKind.OutsideRange)]
+    public void After_the_expiry_only_the_perpetual_range_is_licensed(string version, LicenceKind kind)
+        => Check(_issuer.Token(new { company = "Acme", products = new { ks = "[0.1.0, 1)" }, perpetual = new { ks = "[0.1.0, 0.5)" }, exp = "2026-01-01" }), version)
+            .Status.Kind.Should().Be(kind);
+
+    [TestMethod]
+    public void A_pre_release_warns_when_its_release_is_only_covered_by_a_range_that_has_expired()
+    {
+        var token = _issuer.Token(new { company = "Acme", products = new { ks = "[0.1.0, 1)" }, perpetual = new { ks = "[0.1.0, 0.5)" }, exp = "2026-01-01" });
+        var licence = Check(token, "0.5.0-preview");
+        licence.Status.IsLicensed.Should().BeTrue();
+        licence.Status.Warning.Should().Contain("needs a new licence");
+        Check(token, "0.4.0-preview").Status.Warning.Should().BeNull();
+    }
+
+    [TestMethod]
+    public void A_perpetual_claim_that_is_null_is_no_perpetual_licence()
+    {
+        var licence = Check(_issuer.Token(new { company = "Acme", products = new { ks = "[0.1.0, 1)" }, perpetual = (object?)null, exp = "2026-01-01" }));
+        licence.Status.Kind.Should().Be(LicenceKind.Expired);
+        licence.Status.Perpetual.Should().BeNull();
+    }
+
+    [TestMethod]
+    public void A_licence_without_a_company_is_invalid_and_without_ranges_covers_nothing()
     {
         Check(_issuer.Token(new { products = new { ks = "[0.1.0, 1)" } })).Status.Kind.Should().Be(LicenceKind.Invalid);
-        Check(_issuer.Token(new { company = "Acme" })).Status.Kind.Should().Be(LicenceKind.Invalid);
+        Check(_issuer.Token(new { company = "Acme" })).Status.Kind.Should().Be(LicenceKind.ProductNotLicensed);
         Check(_issuer.Token(Claims(range: "soon"))).Status.Problem.Should().Contain("not a version range");
     }
 

@@ -78,6 +78,8 @@ public static class LicenceTool
 
     private static readonly Option<string[]> ProductOption = Many("--product", "A product and the versions it is licensed for: ks=[0.1.0,1) (ks, asma, giki, giki-web).");
 
+    private static readonly Option<string[]> PerpetualOption = Many("--perpetual", "A product and the versions it is licensed for without an end, whatever --expires says: ks=[0.1.0,0.5).");
+
     private static Option<string[]> Many(string name, string description) => new(name) { Description = description, AllowMultipleArgumentsPerToken = false };
 
     private static Command Issue()
@@ -87,14 +89,14 @@ public static class LicenceTool
         var company = new Option<string?>("--company") { Description = "Who the licence is for." };
         var warn = Many("--warn-from", "A product and the version from which it warns that the range ends soon: ks=0.9.0.");
         var until = new Option<string?>("--prerelease-until") { Description = "Until when pre-release versions are licensed (a date)." };
-        var expires = new Option<string?>("--expires") { Description = "When the licence ends (a date, or seconds since 1970): the exp claim. After it every product runs as the free tier." };
+        var expires = new Option<string?>("--expires") { Description = "When the --product ranges end (a date, or seconds since 1970): the exp claim. After it only the --perpetual ranges are licensed." };
         var limits = new Option<string?>("--limits") { Description = "The limits for every product: a JSON object, or a file with one." };
         var limit = Many("--limit", "One limit for every product: NAME=VALUE, the value as JSON (50, true, null, [\"json\",\"ttl\"]) or else text. Repeat it.");
         var productLimit = Many("--product-limit", "One limit for one product: product:NAME=VALUE. Repeat it.");
-        var profile = new Option<string?>("--profile") { Description = "A JSON file with claims (products, limits, product_limits, warn_from, exp, prerelease_until, company) to start from: the usual licence. The other options are added to it and win." };
+        var profile = new Option<string?>("--profile") { Description = "A JSON file with claims (products, perpetual, limits, product_limits, warn_from, exp, prerelease_until, company) to start from: the usual licence. The other options are added to it and win." };
         var output = new Option<string?>("--out", "-o") { Description = "Where to write the token (default: the output)." };
         var command = new Command("issue", "Sign a licence")
-            { key, kid, company, ProductOption, warn, until, expires, limits, limit, productLimit, profile, output };
+            { key, kid, company, ProductOption, PerpetualOption, warn, until, expires, limits, limit, productLimit, profile, output };
         Act(command, parse =>
         {
             var o = parse.InvocationConfiguration.Output;
@@ -103,6 +105,8 @@ public static class LicenceTool
             if (parse.GetValue(company) is { } name) claims["company"] = name;
             foreach (var pair in parse.GetValue(ProductOption) ?? [])
                 Object(claims, "products")[Split(pair, '=', "--product").Name] = Split(pair, '=', "--product").Value;
+            foreach (var pair in parse.GetValue(PerpetualOption) ?? [])
+                Object(claims, "perpetual")[Split(pair, '=', "--perpetual").Name] = Split(pair, '=', "--perpetual").Value;
             foreach (var pair in parse.GetValue(warn) ?? [])
                 Object(claims, "warn_from")[Split(pair, '=', "--warn-from").Name] = Split(pair, '=', "--warn-from").Value;
             if (parse.GetValue(until) is { } date) claims["prerelease_until"] = date;
@@ -137,7 +141,7 @@ public static class LicenceTool
 
             // what the products will do with it, before it is sent to a customer: the signature must be accepted by the public half of this key
             using var publicKey = KeyFiles.ReadPublic(Convert.ToBase64String(privateKey.ExportSubjectPublicKeyInfo()));
-            var first = claims["products"]!.AsObject().First().Key;
+            var first = TokenIssuer.Products(claims).First();
             if (LicenceValidator.Validate(token, first, "0.0.0", DateTimeOffset.UtcNow, new LicenceKeys().Add(id, publicKey)).Status.Kind == LicenceKind.Invalid)
             {
                 e.WriteLine("bwlic: the token that was made does not verify with the public half of the key.");
@@ -146,11 +150,14 @@ public static class LicenceTool
 
             if (parse.GetValue(output) is { } path) File.WriteAllText(path, token + "\n");
             else o.WriteLine(token);
-            e.WriteLine($"Licence for {claims["company"]}: {string.Join(", ", claims["products"]!.AsObject().Select(p => $"{p.Key} {p.Value}"))} (key {id}).");
+            e.WriteLine($"Licence for {claims["company"]}: {string.Join(", ", Ranges(claims, "products", "").Concat(Ranges(claims, "perpetual", " perpetual")))} (key {id}).");
             return 0;
         });
         return command;
     }
+
+    private static IEnumerable<string> Ranges(JsonObject claims, string name, string suffix)
+        => (claims[name] as JsonObject ?? []).Where(p => p.Value is not null).Select(p => $"{p.Key} {p.Value}{suffix}");
 
     private static JsonObject Object(JsonObject parent, string name)
     {
@@ -218,7 +225,7 @@ public static class LicenceTool
             var licence = LicenceValidator.Validate(text, parse.GetValue(product)!, parse.GetValue(version)!, DateTimeOffset.UtcNow, new LicenceKeys().Add(kid, key));
             var o = parse.InvocationConfiguration.Output;
             var s = licence.Status;
-            o.WriteLine($"{s.Product} {s.Version}: {s.Kind}" + (s.Company is null ? "" : $" ({s.Company}, {s.Range})"));
+            o.WriteLine($"{s.Product} {s.Version}: {s.Kind}" + (s.Company is null ? "" : $" ({s.Company}, {s.Covers})"));
             foreach (var line in s.StartupLines) o.WriteLine(line);
             o.WriteLine($"Limits from {licence.Source}: {licence.Limits.ToJsonString(new JsonSerializerOptions { WriteIndented = false })}");
             return s.IsLicensed ? 0 : 3;
