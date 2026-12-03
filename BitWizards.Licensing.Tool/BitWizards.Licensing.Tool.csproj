@@ -6,6 +6,8 @@
         <AssemblyName>bwlic</AssemblyName>
         <RootNamespace>BitWizards.Licensing.Tool</RootNamespace>
         <IsPackable>false</IsPackable>
+        <!-- not published; the local prerelease build packs it -->
+        <Description>Issues and checks the licences of the tools of Bit Wizards (internal).</Description>
     </PropertyGroup>
 
     <ItemGroup>

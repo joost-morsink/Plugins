@@ -10,9 +10,9 @@
         <LangVersion>latest</LangVersion>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
-        <Authors>Joost Morsink</Authors>
+        <Authors>Joost W. Morsink</Authors>
         <Company>Bit Wizards B.V.</Company>
-        <Copyright>Copyright (c) Bit Wizards B.V.</Copyright>
+        <Copyright>Copyright (c) 2026 Bit Wizards B.V.</Copyright>
         <IsPackable>false</IsPackable>
     </PropertyGroup>
 

@@ -50,5 +50,3 @@ bwlic check acme.jwt --public prod-2026.public.pem --product ks --version 0.12.0
 ```
 
 `--limit` takes the value as JSON (`50`, `true`, `null`, `["json","ttl"]`) or else as text; `--limits` takes a JSON object or a file. Claims that nothing would accept (a range that is none, a product in `--warn-from` that the licence does not cover, no product in `--product` or `--perpetual` at all) are refused before they are signed, and the token is checked against the public half of the key before it is written. Exit codes: 0, 2 not carried out, 3 for `check` when it is the free tier.
-
-The design: `analysis/licence-hook.md` in the Roadmap repository.
