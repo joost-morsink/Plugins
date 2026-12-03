@@ -455,4 +455,15 @@ public class PluginHostTests
         new PluginHostOptions("my-tool").EnvironmentPrefixOrDefault.Should().Be("MY_TOOL_");
         PluginConfigFiles.PerUser("giki").Should().EndWith(Path.Combine("giki", "giki.json"));
     }
+
+    [TestMethod]
+    public void TheUserFileIsInDotConfigAlsoOnMacOsAndInApplicationDataOnWindows()
+    {
+        string? Unset(string name) => null;
+        string? Xdg(string name) => name == "XDG_CONFIG_HOME" ? "xdg" : null;
+
+        PluginConfigFiles.PerUser("ks", false, Unset, "appdata", "home").Should().Be(Path.Combine("home", ".config", "ks", "ks.json"));
+        PluginConfigFiles.PerUser("ks", false, Xdg, "appdata", "home").Should().Be(Path.Combine("xdg", "ks", "ks.json"));
+        PluginConfigFiles.PerUser("ks", true, Xdg, "appdata", "home").Should().Be(Path.Combine("appdata", "ks", "ks.json"));
+    }
 }

@@ -14,7 +14,7 @@ The package has five dependencies: `System.CommandLine`, `Microsoft.Extensions.D
 ## Configuration of a tool
 
 A tool's configuration is read from, the later winning:
-1. the user's file, `<tool>.json` in the configuration folder of the tool (`~/.config/<tool>/` on Linux and macOS, `%APPDATA%\<tool>\` on Windows; `PluginHostOptions.DefaultUserConfigFile`), when it is there, also with `--config`;
+1. the user's file, `<tool>.json` in the configuration folder of the tool (`$XDG_CONFIG_HOME/<tool>/` or `~/.config/<tool>/` on Linux and macOS, `%APPDATA%\<tool>\` on Windows; `PluginHostOptions.DefaultUserConfigFile`), when it is there, also with `--config`;
 2. the files of `--config`, or else `<tool>.json` in the current directory when it is there (`DefaultConfigFile`);
 3. the environment variables that start with `<TOOL>_` (the name of the tool in capitals, `-` and `.` as `_`; `EnvironmentPrefix`, `""` for none): `GIKI_Services__PlantUml` is `Services:PlantUml`;
 4. `--set key=value`.

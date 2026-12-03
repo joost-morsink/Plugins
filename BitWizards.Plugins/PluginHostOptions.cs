@@ -109,9 +109,18 @@ public sealed class PluginHostOptions
 /// <summary>Where the configuration of a tool can be.</summary>
 public static class PluginConfigFiles
 {
-    /// <summary><c>&lt;tool&gt;.json</c> in the configuration folder of the tool for the user (<c>~/.config/&lt;tool&gt;</c> on Linux and macOS, <c>%APPDATA%\&lt;tool&gt;</c> on Windows).</summary>
+    /// <summary>
+    /// <c>&lt;tool&gt;.json</c> in the configuration folder of the tool for the user: <c>%APPDATA%\&lt;tool&gt;</c> on Windows, <c>$XDG_CONFIG_HOME/&lt;tool&gt;</c> or
+    /// <c>~/.config/&lt;tool&gt;</c> on Linux and macOS, beside the folder of the licence. (Not <c>Environment.SpecialFolder.ApplicationData</c> there: on macOS that is
+    /// <c>~/Library/Application Support</c>.)
+    /// </summary>
     public static string PerUser(string toolName)
-        => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), toolName, $"{toolName}.json");
+        => PerUser(toolName, OperatingSystem.IsWindows(), Environment.GetEnvironmentVariable,
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+
+    internal static string PerUser(string toolName, bool windows, Func<string, string?> environment, string applicationData, string home)
+        => Path.Combine(windows ? applicationData : environment("XDG_CONFIG_HOME") is { Length: > 0 } xdg ? xdg : Path.Combine(home, ".config"),
+            toolName, $"{toolName}.json");
 }
 
 /// <summary>Where the plugins of a tool can be.</summary>
@@ -120,7 +129,10 @@ public static class PluginDirectories
     /// <summary><c>&lt;tool&gt;-plugins</c> in the folder of the tool. It is lost when the tool is updated.</summary>
     public static string NextToTool(string toolName) => Path.Combine(AppContext.BaseDirectory, $"{toolName}-plugins");
 
-    /// <summary><c>plugins</c> in the data folder of the tool for the user (<c>~/.local/share/&lt;tool&gt;</c>, <c>%LOCALAPPDATA%\&lt;tool&gt;</c>).</summary>
+    /// <summary>
+    /// <c>plugins</c> in the data folder of the tool for the user: <c>%LOCALAPPDATA%\&lt;tool&gt;</c> on Windows, <c>~/.local/share/&lt;tool&gt;</c> (or under
+    /// <c>$XDG_DATA_HOME</c>) on Linux, <c>~/Library/Application Support/&lt;tool&gt;</c> on macOS.
+    /// </summary>
     public static string PerUser(string toolName)
         => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), toolName, "plugins");
 }
