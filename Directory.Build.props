@@ -19,6 +19,8 @@
     <!-- the debug symbols are in the assembly: GitHub Packages has no symbol packages -->
     <PropertyGroup>
         <DebugType>embedded</DebugType>
+        <RepositoryType>git</RepositoryType>
+        <RepositoryUrl>https://github.com/joost-morsink/Plugins.git</RepositoryUrl>
         <PublishRepositoryUrl>true</PublishRepositoryUrl>
         <EmbedUntrackedSources>true</EmbedUntrackedSources>
         <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
