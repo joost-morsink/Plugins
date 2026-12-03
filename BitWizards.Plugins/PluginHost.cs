@@ -155,6 +155,15 @@ public sealed class PluginHost : IDisposable
     {
         for (var command = parse.CommandResult.Command; command is not null; command = command.Parents.OfType<Command>().FirstOrDefault())
             if (command.Name == "licence" && options.LicenceCommand || options.QuietCommands.Contains(command.Name)) return;
+        WriteLicence(error);
+    }
+
+    /// <summary>
+    /// The licence line and what goes with it (<see cref="LicenceStatus.Summary"/>, then <see cref="LicenceLines"/>) to <paramref name="error"/>, for a tool whose own paths end before
+    /// <see cref="InvokeAsync"/> does: help without a command, a wrong command line. A command that runs gets it from <see cref="InvokeAsync"/>.
+    /// </summary>
+    public void WriteLicence(TextWriter error)
+    {
         error.WriteLine(Licence.Status.Summary);
         foreach (var line in LicenceLines) error.WriteLine(line);
     }
