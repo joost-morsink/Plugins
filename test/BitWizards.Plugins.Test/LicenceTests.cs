@@ -169,7 +169,9 @@ public class LicenceTests
         var quiet = new PluginHostOptions("tool")
         {
             DefaultConfigFile = Options().DefaultConfigFile, DefaultUserConfigFile = Options().DefaultUserConfigFile, EnvironmentPrefix = "", Version = "0.11.0",
-            QuietCommands = ["lsp"]
+            QuietCommands = ["lsp"],
+            // and no look at the licence of whoever runs the tests
+            ConfigureLicenceSearch = search => search with { Environment = _ => null, UserFolder = null, ToolFolder = null }
         };
         (await RunWithError(quiet, "lsp")).Error.Should().BeEmpty("the streams of a language server are a protocol");
         (await RunWithError(quiet, "work")).Error.Should().Be("Licence: Free\n");

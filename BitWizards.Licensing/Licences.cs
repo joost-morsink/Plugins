@@ -29,8 +29,16 @@ public static class Licences
     public const string TokenVariable = "BITWIZARDS_LICENCE";
     public const string FileVariable = "BITWIZARDS_LICENCE_FILE";
 
-    /// <summary><c>bitwizards</c> in the configuration folder of the user (<c>~/.config/bitwizards</c>, <c>%APPDATA%\bitwizards</c>).</summary>
-    public static string UserFolder { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "bitwizards");
+    /// <summary>
+    /// <c>bitwizards</c> in the configuration folder of the user: <c>%APPDATA%\bitwizards</c> on Windows, <c>$XDG_CONFIG_HOME/bitwizards</c> or <c>~/.config/bitwizards</c> on Linux and macOS.
+    /// (Not <c>Environment.SpecialFolder.ApplicationData</c> there: on macOS that is <c>~/Library/Application Support</c>, where nobody puts a file.)
+    /// </summary>
+    public static string UserFolder { get; } = UserFolderFor(OperatingSystem.IsWindows(), Environment.GetEnvironmentVariable,
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+
+    internal static string UserFolderFor(bool windows, Func<string, string?> environment, string applicationData, string home)
+        => windows ? Path.Combine(applicationData, "bitwizards")
+            : Path.Combine(environment("XDG_CONFIG_HOME") is { Length: > 0 } xdg ? xdg : Path.Combine(home, ".config"), "bitwizards");
 
     /// <summary>
     /// Looks in this order, and the first that is given wins (an invalid licence is a status, it does not fall through to the next):

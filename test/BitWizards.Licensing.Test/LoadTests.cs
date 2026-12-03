@@ -92,6 +92,14 @@ public class LoadTests
     }
 
     [TestMethod]
+    public void The_folder_of_the_user_is_dot_config_on_linux_and_macos_and_appdata_on_windows()
+    {
+        Licences.UserFolderFor(false, _ => null, "/home/u/Library/Application Support", "/home/u").Should().Be(Path.Combine("/home/u", ".config", "bitwizards"));
+        Licences.UserFolderFor(false, n => n == "XDG_CONFIG_HOME" ? "/xdg" : null, "/home/u/Library/Application Support", "/home/u").Should().Be(Path.Combine("/xdg", "bitwizards"));
+        Licences.UserFolderFor(true, _ => null, @"C:\Users\u\AppData\Roaming", @"C:\Users\u").Should().Be(Path.Combine(@"C:\Users\u\AppData\Roaming", "bitwizards"));
+    }
+
+    [TestMethod]
     public void The_version_of_an_assembly_without_the_build_metadata()
         => Licences.VersionOf(typeof(Licences).Assembly).Should().NotContain("+").And.MatchRegex(@"^\d+\.\d+\.\d+");
 }
