@@ -15,7 +15,7 @@ public sealed class LimitExceededException(LimitExceeded exceeded) : Exception(e
 public static class LimitCheck
 {
     /// <summary>Where a licence is to be had, in every message about a limit or a version.</summary>
-    public static string LicenceUrl { get; set; } = "https://bit-wizards.nl";
+    public static string LicenceUrl { get; set; } = "https://www.bit-wizards.nl/giki";
 
     /// <summary>The sentence that says how to get a licence, at the end of every message about a limit.</summary>
     public static string HowToGet => $"A licence lifts this: see {LicenceUrl}.";
