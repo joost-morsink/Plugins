@@ -17,8 +17,11 @@ namespace BitWizards.Plugins;
 /// </remarks>
 public sealed class PluginHost : IDisposable
 {
-    private PluginHost(ServiceProvider services, PluginCatalog catalog, IConfigurationRoot configuration, PluginOptions options, Licence licence, IReadOnlyList<string> licenceLines)
+    private readonly PluginHostOptions options;
+
+    private PluginHost(ServiceProvider services, PluginCatalog catalog, IConfigurationRoot configuration, PluginOptions options, Licence licence, IReadOnlyList<string> licenceLines, PluginHostOptions hostOptions)
     {
+        this.options = hostOptions;
         Licence = licence;
         LicenceLines = licenceLines;
         Services = services;
@@ -110,7 +113,7 @@ public sealed class PluginHost : IDisposable
         foreach (var module in modules)
             Guard(module, "register services", catalog, () => module.RegisterServices(configuration, services));
 
-        return new PluginHost(services.BuildServiceProvider(), catalog, configuration, pluginOptions, licence, lines);
+        return new PluginHost(services.BuildServiceProvider(), catalog, configuration, pluginOptions, licence, lines, options);
     }
 
     private static Licence ReadLicence(PluginHostOptions options, IConfiguration configuration, string? file)
@@ -139,6 +142,24 @@ public sealed class PluginHost : IDisposable
     /// to what is resolved from the <see cref="Scope"/>, for as long as the command runs.
     /// </summary>
     public Task<int> InvokeAsync(ParseResult parse, InvocationConfiguration? configuration = null, CancellationToken cancellationToken = default)
+    {
+        WriteLicence(parse, configuration?.Error ?? Console.Error);
+        return InvokeCore(parse, configuration, cancellationToken);
+    }
+
+    /// <summary>
+    /// Every run says under which licence it runs (<see cref="LicenceStatus.Summary"/>: free or commercial, and to whom), then why it is the free tier when that is a surprise and a warning
+    /// that the range ends soon. To the error output, so what a command writes stays its own. Not the limits (the <c>licence</c> command), and not for commands whose streams are a protocol.
+    /// </summary>
+    private void WriteLicence(ParseResult parse, TextWriter error)
+    {
+        for (var command = parse.CommandResult.Command; command is not null; command = command.Parents.OfType<Command>().FirstOrDefault())
+            if (command.Name == "licence" && options.LicenceCommand || options.QuietCommands.Contains(command.Name)) return;
+        error.WriteLine(Licence.Status.Summary);
+        foreach (var line in LicenceLines) error.WriteLine(line);
+    }
+
+    private Task<int> InvokeCore(ParseResult parse, InvocationConfiguration? configuration, CancellationToken cancellationToken)
         => Scope.ServiceProvider.GetRequiredService<IContext<ParseResult>>().RunWithContextAsync(parse, () =>
             Scope.ServiceProvider.GetRequiredService<IContext<Command>>().RunWithContextAsync(parse.CommandResult.Command, () =>
                 parse.InvokeAsync(configuration, cancellationToken)));

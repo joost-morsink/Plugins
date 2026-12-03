@@ -36,6 +36,12 @@ public sealed class PluginHostOptions
     /// </summary>
     public string? EnvironmentPrefix { get; init; }
 
+    /// <summary>
+    /// Commands (by name, at any level) that do not write the licence line on a run, because their streams are a protocol (<c>lsp</c>, <c>dap</c>). The <c>licence</c> command is always
+    /// quiet: it shows the licence itself.
+    /// </summary>
+    public IReadOnlyCollection<string> QuietCommands { get; init; } = [];
+
     /// <summary>The product in the licence (<c>ks</c>, <c>asma</c>, <c>giki</c>, <c>giki-web</c>); the name of the tool by default.</summary>
     public string? LicenceProduct { get; init; }
 

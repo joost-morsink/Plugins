@@ -118,6 +118,63 @@ public class LicenceTests
         using (without) without.Licence.Status.IsLicensed.Should().BeFalse("a tool that ships no keys can verify nothing");
     }
 
+    private static async Task<(string Error, string Output)> RunWithError(PluginHostOptions options, params string[] args)
+    {
+        var folder = Path.Combine(Folder, "plugins");
+        Directory.CreateDirectory(folder);
+        string[] line = [.. args, "--plugins", folder];
+        using var host = PluginHost.Build(line, options);
+        var root = new RootCommand("tool");
+        var work = new Command("work");
+        work.SetAction(p => { p.InvocationConfiguration.Output.WriteLine("work done"); return 0; });
+        var lsp = new Command("lsp");
+        lsp.SetAction(_ => 0);
+        root.Subcommands.Add(work);
+        root.Subcommands.Add(lsp);
+        host.ConfigureRoot(root);
+        var error = new StringWriter();
+        var output = new StringWriter();
+        await host.InvokeAsync(root.Parse(line), new InvocationConfiguration { Output = output, Error = error });
+        return (error.ToString().Replace("\r\n", "\n"), output.ToString().Replace("\r\n", "\n"));
+    }
+
+    [TestMethod]
+    public async Task Every_run_says_free_without_a_licence_and_nothing_about_limits()
+    {
+        var (error, output) = await RunWithError(Options(), "work");
+        error.Should().Be("Licence: Free\n");
+        output.Should().Be("work done\n", "the output of the command is its own");
+    }
+
+    [TestMethod]
+    public async Task Every_run_says_commercial_and_to_whom_with_a_licence()
+    {
+        var path = Write(Token(limits: new { MAXIMUM_NUMBER_OF_PAGES = 777 }));
+        var (error, _) = await RunWithError(Options(), "work", "--licence", path);
+        error.Should().Be("Licence: Commercial, licensed to Acme\n", "the limits are for the licence command");
+    }
+
+    [TestMethod]
+    public async Task A_licence_that_does_not_apply_is_free_with_the_reason()
+    {
+        var path = Write(Token(range: "[2.0.0, 3)"));
+        var (error, _) = await RunWithError(Options(), "work", "--licence", path);
+        error.Should().StartWith("Licence: Free\nLicence: ").And.Contain("free tier");
+    }
+
+    [TestMethod]
+    public async Task The_licence_command_and_the_quiet_commands_do_not_repeat_it()
+    {
+        (await RunWithError(Options(), "licence")).Error.Should().BeEmpty("the licence command shows the licence itself");
+        var quiet = new PluginHostOptions("tool")
+        {
+            DefaultConfigFile = Options().DefaultConfigFile, DefaultUserConfigFile = Options().DefaultUserConfigFile, EnvironmentPrefix = "", Version = "0.11.0",
+            QuietCommands = ["lsp"]
+        };
+        (await RunWithError(quiet, "lsp")).Error.Should().BeEmpty("the streams of a language server are a protocol");
+        (await RunWithError(quiet, "work")).Error.Should().Be("Licence: Free\n");
+    }
+
     [TestMethod]
     public async Task Limits_that_do_not_fit_are_lines_for_the_error_output_and_the_rest_applies()
     {

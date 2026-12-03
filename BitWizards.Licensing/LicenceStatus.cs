@@ -38,6 +38,11 @@ public sealed record LicenceStatus(LicenceKind Kind, string Product, string Vers
     /// <summary>A line for a licence that works but ends soon (decision 009); never changes the exit code.</summary>
     public string? Warning { get; init; }
     /// <summary>
+    /// The line that a tool writes on every run: <c>Licence: Free</c>, or <c>Licence: Commercial, licensed to Company</c>. The limits are not in it, the <c>licence</c> command shows those.
+    /// </summary>
+    public string Summary => IsLicensed ? "Licence: Commercial" + (Company is { Length: > 0 } ? $", licensed to {Company}" : "") : "Licence: Free";
+
+    /// <summary>
     /// The lines that a tool writes to its error output at startup: why it runs as the free tier when that is a surprise (not when there is no licence),
     /// and the warning. Empty for a plain licence or no licence.
     /// </summary>
